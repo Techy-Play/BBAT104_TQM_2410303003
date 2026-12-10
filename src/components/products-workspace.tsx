@@ -3,15 +3,24 @@
 import type { ProductStatus, ProductUnit, Role } from "@prisma/client";
 import {
   AlertTriangle,
+  Bookmark,
   Eye,
   Lock,
   Pencil,
   Plus,
   Search,
   Timer,
+  Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useAppUi } from "@/components/providers";
+import {
+  EmptyState,
+  InlineErrorState,
+  LoadingButton,
+  TableSkeleton,
+} from "@/components/ui/loading";
+import type { PostgresPlanSummary } from "@/lib/explain-plan";
 
 interface OptionItem {
   id: string;
@@ -45,6 +54,14 @@ export interface ProductRow {
   }>;
 }
 
+interface SearchPresetRow {
+  id: string;
+  name: string;
+  filtersJson: Record<string, string>;
+  sortBy: string;
+  sortOrder: "asc" | "desc";
+}
+
 interface ProductDetailMovement {
   id: string;
   movementNumber: string;
@@ -67,6 +84,8 @@ interface ProductsWorkspaceProps {
   warehouses: OptionItem[];
   initialProducts: ProductRow[];
   initialTotal: number;
+  initialQuery?: string;
+  initialPresets: SearchPresetRow[];
 }
 
 export function ProductsWorkspace({
@@ -77,6 +96,8 @@ export function ProductsWorkspace({
   warehouses,
   initialProducts,
   initialTotal,
+  initialQuery = "",
+  initialPresets,
 }: ProductsWorkspaceProps) {
   const { pushToast } = useAppUi();
   const canWrite = userRole === "ADMIN" || userRole === "INVENTORY_MANAGER";
@@ -85,21 +106,34 @@ export function ProductsWorkspace({
   const [products, setProducts] = useState<ProductRow[]>(initialProducts);
   const [total, setTotal] = useState(initialTotal);
   const [loading, setLoading] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
-  // Filters & sorting
-  const [q, setQ] = useState("");
+  // Q13 Advanced Search Filters & Sorting
+  const [q, setQ] = useState(initialQuery);
   const [categoryId, setCategoryId] = useState("");
   const [supplierId, setSupplierId] = useState("");
   const [warehouseId, setWarehouseId] = useState("");
   const [status, setStatus] = useState("ALL");
   const [stockStatus, setStockStatus] = useState("ALL");
+  const [createdFrom, setCreatedFrom] = useState("");
+  const [createdTo, setCreatedTo] = useState("");
   const [sortBy, setSortBy] = useState("createdAt");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
+  const [includePlan, setIncludePlan] = useState(false);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(Math.max(1, Math.ceil(initialTotal / 20)));
-  const [timing, setTiming] = useState<{ dbMs: number; apiMs: number; clientMs: number } | null>(
-    null,
-  );
+  const [timing, setTiming] = useState<{
+    dbMs: number;
+    apiMs: number;
+    clientMs: number;
+    searchMethod?: string;
+  } | null>(null);
+  const [queryPlan, setQueryPlan] = useState<PostgresPlanSummary | null>(null);
+
+  // Saved Search Presets (PROPOSED 5th Q13 Feature — DEC-11 / EXT-01)
+  const [presets, setPresets] = useState<SearchPresetRow[]>(initialPresets);
+  const [presetName, setPresetName] = useState("");
+  const [savingPreset, setSavingPreset] = useState(false);
 
   // Create modal
   const [showCreate, setShowCreate] = useState(false);
@@ -147,6 +181,7 @@ export function ProductsWorkspace({
   const fetchProducts = useCallback(
     async (targetPage = page) => {
       setLoading(true);
+      setFetchError(null);
       const t0 = performance.now();
       try {
         const params = new URLSearchParams({
@@ -156,8 +191,11 @@ export function ProductsWorkspace({
           warehouseId,
           status,
           stockStatus,
+          createdFrom,
+          createdTo,
           sortBy,
           sortOrder,
+          includePlan: includePlan ? "1" : "0",
           page: String(targetPage),
           pageSize: "20",
         });
@@ -165,7 +203,7 @@ export function ProductsWorkspace({
         const data = await res.json();
         const clientMs = Number((performance.now() - t0).toFixed(2));
         if (!res.ok) {
-          pushToast({ type: "error", title: "Search error", message: data.error });
+          setFetchError(data.error ?? "Failed to query product catalog.");
           return;
         }
         setProducts(data.products);
@@ -175,14 +213,29 @@ export function ProductsWorkspace({
           dbMs: data.timing.dbMs,
           apiMs: data.timing.apiMs,
           clientMs,
+          searchMethod: data.timing.searchMethod,
         });
+        setQueryPlan(data.queryPlan ?? null);
       } catch {
-        pushToast({ type: "error", title: "Network error", message: "Failed to load products." });
+        setFetchError("Network failure while fetching products. Please retry.");
       } finally {
         setLoading(false);
       }
     },
-    [q, categoryId, supplierId, warehouseId, status, stockStatus, sortBy, sortOrder, page, pushToast],
+    [
+      q,
+      categoryId,
+      supplierId,
+      warehouseId,
+      status,
+      stockStatus,
+      createdFrom,
+      createdTo,
+      sortBy,
+      sortOrder,
+      includePlan,
+      page,
+    ],
   );
 
   useEffect(() => {
@@ -191,6 +244,82 @@ export function ProductsWorkspace({
     }, 180);
     return () => window.clearTimeout(handle);
   }, [fetchProducts, page]);
+
+  function resetAllFilters() {
+    setPage(1);
+    setQ("");
+    setCategoryId("");
+    setSupplierId("");
+    setWarehouseId("");
+    setStatus("ALL");
+    setStockStatus("ALL");
+    setCreatedFrom("");
+    setCreatedTo("");
+    setSortBy("createdAt");
+    setSortOrder("desc");
+  }
+
+  async function handleSavePreset(e: React.FormEvent) {
+    e.preventDefault();
+    if (!presetName.trim()) return;
+    setSavingPreset(true);
+    try {
+      const res = await fetch("/api/search/presets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: presetName.trim(),
+          filtersJson: {
+            q,
+            categoryId,
+            supplierId,
+            warehouseId,
+            status,
+            stockStatus,
+            createdFrom,
+            createdTo,
+          },
+          sortBy,
+          sortOrder,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        pushToast({ type: "error", title: "Preset failed", message: data.error });
+        return;
+      }
+      setPresets((prev) => [data.preset, ...prev]);
+      setPresetName("");
+      pushToast({ type: "success", title: "Saved search preset", message: data.preset.name });
+    } catch {
+      pushToast({ type: "error", title: "Network error", message: "Could not save preset." });
+    } finally {
+      setSavingPreset(false);
+    }
+  }
+
+  function applyPreset(p: SearchPresetRow) {
+    setPage(1);
+    setQ(p.filtersJson.q ?? "");
+    setCategoryId(p.filtersJson.categoryId ?? "");
+    setSupplierId(p.filtersJson.supplierId ?? "");
+    setWarehouseId(p.filtersJson.warehouseId ?? "");
+    setStatus(p.filtersJson.status ?? "ALL");
+    setStockStatus(p.filtersJson.stockStatus ?? "ALL");
+    setCreatedFrom(p.filtersJson.createdFrom ?? "");
+    setCreatedTo(p.filtersJson.createdTo ?? "");
+    setSortBy(p.sortBy);
+    setSortOrder(p.sortOrder);
+    pushToast({ type: "info", title: `Applied preset "${p.name}"` });
+  }
+
+  async function deletePreset(id: string) {
+    const res = await fetch(`/api/search/presets/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      setPresets((prev) => prev.filter((p) => p.id !== id));
+      pushToast({ type: "info", title: "Deleted preset" });
+    }
+  }
 
   async function handleCreateProduct(e: React.FormEvent) {
     e.preventDefault();
@@ -287,7 +416,10 @@ export function ProductsWorkspace({
 
   async function openInspect(productId: string) {
     const res = await fetch(`/api/products/${productId}`);
-    if (!res.ok) return;
+    if (!res.ok) {
+      pushToast({ type: "error", title: "Error", message: "Unable to load product ledger." });
+      return;
+    }
     const data = await res.json();
     setInspecting({
       product: data.product,
@@ -300,11 +432,11 @@ export function ProductsWorkspace({
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
         <div>
           <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-            Product Catalog &amp; Stock Visibility
+            Product Catalog &amp; Q13 Advanced Search
           </h1>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Master SKU directory with Global Weighted Average Cost (WAC). Stock quantities are
-            immutable after creation and change only via transactional ledger operations.
+            PostgreSQL-optimized multi-filter retrieval, date ranges, bi-directional DB sorting, and
+            query-plan telemetry. Stock quantities change strictly via ledger transactions.
           </p>
         </div>
 
@@ -320,7 +452,7 @@ export function ProductsWorkspace({
         )}
       </div>
 
-      {/* Filters & Sorting Bar */}
+      {/* Filters, Date Ranges & Sorting Bar */}
       <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
         <div className="grid gap-3 md:grid-cols-6">
           <div className="relative md:col-span-2">
@@ -421,7 +553,30 @@ export function ProductsWorkspace({
               <option value="DISCONTINUED">Discontinued</option>
             </select>
 
-            <span className="text-slate-500">Sort by:</span>
+            <label className="text-[11px] text-slate-500">Created:</label>
+            <input
+              type="date"
+              aria-label="Created from date"
+              value={createdFrom}
+              onChange={(e) => {
+                setPage(1);
+                setCreatedFrom(e.target.value);
+              }}
+              className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950"
+            />
+            <span className="text-slate-400">–</span>
+            <input
+              type="date"
+              aria-label="Created to date"
+              value={createdTo}
+              onChange={(e) => {
+                setPage(1);
+                setCreatedTo(e.target.value);
+              }}
+              className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950"
+            />
+
+            <span className="ml-1 text-slate-500">Sort:</span>
             <select
               aria-label="Sort field"
               value={sortBy}
@@ -442,12 +597,30 @@ export function ProductsWorkspace({
             >
               {sortOrder === "asc" ? "ASC ↑" : "DESC ↓"}
             </button>
+
+            <label className="ml-1 inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+              <input
+                type="checkbox"
+                checked={includePlan}
+                onChange={(e) => setIncludePlan(e.target.checked)}
+                className="rounded border-slate-300"
+              />
+              <span>EXPLAIN Plan</span>
+            </label>
+
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="rounded-md px-2 py-1 text-[11px] text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              Reset
+            </button>
           </div>
 
           <div className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300">
             <Timer className="h-3.5 w-3.5 text-blue-600" />
             <span>
-              <strong>{total}</strong> matching records
+              <strong>{total}</strong> matching
               {timing && (
                 <>
                   {" "}
@@ -459,38 +632,117 @@ export function ProductsWorkspace({
             </span>
           </div>
         </div>
+
+        {queryPlan && (
+          <div className="mt-3 rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 font-mono text-[11px] text-blue-900 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
+            EXPLAIN (ANALYZE, BUFFERS): Nodes=[{queryPlan.scanNodes.join(" -> ")}] | Indexes=[
+            {queryPlan.indexNames.length > 0 ? queryPlan.indexNames.join(", ") : "Seq Scan"}] |
+            Exec={queryPlan.executionTimeMs.toFixed(2)}ms | Buffers Hit={queryPlan.sharedHitBlocks}{" "}
+            Read={queryPlan.sharedReadBlocks}
+          </div>
+        )}
       </div>
 
-      {/* Product Table */}
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-xs">
-            <thead className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
-              <tr>
-                <th className="px-4 py-3 font-semibold">SKU / Barcode</th>
-                <th className="px-4 py-3 font-semibold">Product &amp; Category</th>
-                <th className="px-4 py-3 font-semibold">WAC / Selling</th>
-                <th className="px-4 py-3 font-semibold">On-Hand (Min)</th>
-                <th className="px-4 py-3 font-semibold">Valuation</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
-                <th className="px-4 py-3 text-right font-semibold">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-              {loading && products.length === 0 ? (
+      {/* Saved Search Presets (PROPOSED 5th Q13 Feature — DEC-11 / EXT-01) */}
+      <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Bookmark className="h-4 w-4 text-amber-600" />
+            <span className="text-xs font-semibold">Saved Search Presets</span>
+            <span className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-300">
+              PROPOSED 5th Q13 Feature (Awaiting Instructor Confirmation)
+            </span>
+          </div>
+
+          <form onSubmit={handleSavePreset} className="flex items-center gap-2">
+            <input
+              type="text"
+              value={presetName}
+              onChange={(e) => setPresetName(e.target.value)}
+              placeholder="Preset name (e.g. Low Stock Elec)"
+              className="rounded-md border border-slate-300 px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-950"
+            />
+            <LoadingButton
+              type="submit"
+              loading={savingPreset}
+              loadingText="Saving..."
+              className="rounded-md border border-slate-300 bg-slate-50 px-3 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800"
+            >
+              Save Current Filter
+            </LoadingButton>
+          </form>
+        </div>
+
+        {presets.length > 0 && (
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {presets.map((p) => (
+              <div
+                key={p.id}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
+              >
+                <button
+                  type="button"
+                  onClick={() => applyPreset(p)}
+                  className="font-medium text-blue-700 hover:underline dark:text-blue-300"
+                >
+                  {p.name}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void deletePreset(p.id)}
+                  aria-label={`Delete preset ${p.name}`}
+                  className="ml-1 text-slate-400 hover:text-rose-600"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {fetchError && (
+        <InlineErrorState
+          title="Product search failed"
+          message={fetchError}
+          onRetry={() => void fetchProducts(page)}
+        />
+      )}
+
+      {/* Product Table with Skeleton Loading & Empty States */}
+      {loading ? (
+        <TableSkeleton rows={6} cols={6} />
+      ) : !fetchError && products.length === 0 ? (
+        <EmptyState
+          title="No products match your search criteria"
+          description="Try broadening your SKU/name query, date range, or stock status filter."
+          action={
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900"
+            >
+              Clear All Filters
+            </button>
+          }
+        />
+      ) : (
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
-                    Loading products...
-                  </td>
+                  <th className="px-4 py-3 font-semibold">SKU / Barcode</th>
+                  <th className="px-4 py-3 font-semibold">Product &amp; Category</th>
+                  <th className="px-4 py-3 font-semibold">WAC / Selling</th>
+                  <th className="px-4 py-3 font-semibold">On-Hand (Min)</th>
+                  <th className="px-4 py-3 font-semibold">Valuation</th>
+                  <th className="px-4 py-3 font-semibold">Status</th>
+                  <th className="px-4 py-3 text-right font-semibold">Actions</th>
                 </tr>
-              ) : products.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
-                    No products match the selected filters.
-                  </td>
-                </tr>
-              ) : (
-                products.map((p) => (
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                {products.map((p) => (
                   <tr
                     key={p.id}
                     className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
@@ -591,36 +843,36 @@ export function ProductsWorkspace({
                       </div>
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
 
-        <div className="flex items-center justify-between border-t border-slate-200 px-4 py-3 text-xs dark:border-slate-800">
-          <span className="text-slate-500">
-            Page {page} of {totalPages}
-          </span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="rounded border border-slate-300 px-3 py-1 disabled:opacity-50 dark:border-slate-700"
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="rounded border border-slate-300 px-3 py-1 disabled:opacity-50 dark:border-slate-700"
-            >
-              Next
-            </button>
+          <div className="flex items-center justify-between border-t border-slate-200 px-4 py-3 text-xs dark:border-slate-800">
+            <span className="text-slate-500">
+              Page {page} of {totalPages}
+            </span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="rounded border border-slate-300 px-3 py-1 disabled:opacity-50 dark:border-slate-700"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="rounded border border-slate-300 px-3 py-1 disabled:opacity-50 dark:border-slate-700"
+              >
+                Next
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Create Product Modal */}
       {showCreate && (
@@ -810,24 +1062,26 @@ export function ProductsWorkspace({
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
+                disabled={creating}
                 onClick={() => setShowCreate(false)}
-                className="rounded-md border border-slate-300 px-4 py-2 text-xs font-medium dark:border-slate-700"
+                className="rounded-md border border-slate-300 px-4 py-2 text-xs font-medium disabled:opacity-50 dark:border-slate-700"
               >
                 Cancel
               </button>
-              <button
+              <LoadingButton
                 type="submit"
-                disabled={creating}
-                className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+                loading={creating}
+                loadingText="Creating Product..."
+                className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
               >
-                {creating ? "Creating..." : "Create Product"}
-              </button>
+                Create Product
+              </LoadingButton>
             </div>
           </form>
         </div>
       )}
 
-      {/* Edit Product Modal (No Stock Field) */}
+      {/* Edit Product Modal */}
       {editing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
           <form
@@ -932,18 +1186,20 @@ export function ProductsWorkspace({
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
+                disabled={savingEdit}
                 onClick={() => setEditing(null)}
-                className="rounded-md border border-slate-300 px-4 py-2 text-xs font-medium dark:border-slate-700"
+                className="rounded-md border border-slate-300 px-4 py-2 text-xs font-medium disabled:opacity-50 dark:border-slate-700"
               >
                 Cancel
               </button>
-              <button
+              <LoadingButton
                 type="submit"
-                disabled={savingEdit}
-                className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+                loading={savingEdit}
+                loadingText="Saving..."
+                className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
               >
-                {savingEdit ? "Saving..." : "Save Master Details"}
-              </button>
+                Save Master Details
+              </LoadingButton>
             </div>
           </form>
         </div>

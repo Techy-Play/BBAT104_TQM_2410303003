@@ -3,10 +3,15 @@ import { ProductsWorkspace, type ProductRow } from "@/components/products-worksp
 import { AuthError, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
+import { searchProductsOptimized } from "@/server/search";
 
 export const dynamic = "force-dynamic";
 
-export default async function ProductsPage() {
+export default async function ProductsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
   let actor;
   try {
     actor = await requireAuth(PERMISSIONS.PRODUCT_VIEW, { resource: "PAGE /products" });
@@ -15,70 +20,38 @@ export default async function ProductsPage() {
     throw error;
   }
 
-  const [settings, categories, suppliers, warehouses, rawProducts] = await Promise.all([
-    prisma.systemSetting.findUnique({ where: { id: "GLOBAL" } }),
-    prisma.category.findMany({
-      orderBy: { name: "asc" },
-      select: { id: true, code: true, name: true },
-    }),
-    prisma.supplier.findMany({
-      orderBy: { name: "asc" },
-      select: { id: true, code: true, name: true, status: true },
-    }),
-    prisma.warehouse.findMany({
-      where: { isActive: true },
-      orderBy: { code: "asc" },
-      select: { id: true, code: true, name: true },
-    }),
-    prisma.product.findMany({
-      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-      take: 20,
-      select: {
-        id: true,
-        sku: true,
-        barcode: true,
-        name: true,
-        description: true,
-        unit: true,
-        costPrice: true,
-        weightedAvgCost: true,
-        sellingPrice: true,
-        minStockLevel: true,
-        reorderQty: true,
-        status: true,
-        category: { select: { id: true, code: true, name: true } },
-        preferredSupplier: { select: { id: true, code: true, name: true, status: true } },
-        stockBalances: {
-          select: {
-            warehouseId: true,
-            quantityOnHand: true,
-            warehouse: { select: { id: true, code: true, name: true } },
-          },
-        },
-      },
-    }),
-  ]);
+  const sp = await searchParams;
+  const initialQ = sp.q?.trim() ?? "";
 
-  const total = await prisma.product.count();
-
-  const initialProducts: ProductRow[] = rawProducts.map((p) => {
-    const totalOnHand = p.stockBalances.reduce((acc, b) => acc + b.quantityOnHand, 0);
-    const stockState =
-      totalOnHand <= 0
-        ? "OUT_OF_STOCK"
-        : totalOnHand <= p.minStockLevel
-          ? "LOW_STOCK"
-          : "IN_STOCK";
-    return {
-      ...p,
-      costPrice: Number(p.costPrice),
-      weightedAvgCost: Number(p.weightedAvgCost),
-      sellingPrice: Number(p.sellingPrice),
-      totalOnHand,
-      totalValuation: Number((totalOnHand * Number(p.weightedAvgCost)).toFixed(2)),
-      stockState,
-    };
-  });
+  const [settings, categories, suppliers, warehouses, initialSearch, presets] =
+    await Promise.all([
+      prisma.systemSetting.findUnique({ where: { id: "GLOBAL" } }),
+      prisma.category.findMany({
+        orderBy: { name: "asc" },
+        select: { id: true, code: true, name: true },
+      }),
+      prisma.supplier.findMany({
+        orderBy: { name: "asc" },
+        select: { id: true, code: true, name: true, status: true },
+      }),
+      prisma.warehouse.findMany({
+        where: { isActive: true },
+        orderBy: { code: "asc" },
+        select: { id: true, code: true, name: true },
+      }),
+      searchProductsOptimized({
+        q: initialQ,
+        sortBy: "createdAt",
+        sortOrder: "desc",
+        page: 1,
+        pageSize: 20,
+      }),
+      prisma.savedSearchPreset.findMany({
+        where: { userId: actor.id },
+        orderBy: { createdAt: "desc" },
+        take: 25,
+      }),
+    ]);
 
   return (
     <ProductsWorkspace
@@ -87,8 +60,16 @@ export default async function ProductsPage() {
       categories={categories}
       suppliers={suppliers}
       warehouses={warehouses}
-      initialProducts={initialProducts}
-      initialTotal={total}
+      initialProducts={initialSearch.products as ProductRow[]}
+      initialTotal={initialSearch.pagination.total}
+      initialQuery={initialQ}
+      initialPresets={presets.map((p) => ({
+        id: p.id,
+        name: p.name,
+        filtersJson: (p.filtersJson ?? {}) as Record<string, string>,
+        sortBy: p.sortBy,
+        sortOrder: p.sortOrder as "asc" | "desc",
+      }))}
     />
   );
 }

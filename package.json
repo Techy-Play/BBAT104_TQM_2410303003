@@ -13,6 +13,7 @@
     "prisma:validate": "prisma validate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "tsx prisma/seed.ts",
+    "prisma:seed:benchmarks": "tsx prisma/seed-benchmarks.ts",
     "test": "vitest run"
   },
   "dependencies": {

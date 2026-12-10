@@ -4,6 +4,7 @@ import type { Role } from "@prisma/client";
 import { KeyRound, RefreshCw, Save, ShieldAlert, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { useAppUi } from "@/components/providers";
+import { LoadingButton } from "@/components/ui/loading";
 import { ROLE_META } from "@/lib/rbac";
 
 export interface AdminUserRow {
@@ -248,14 +249,15 @@ export function AdminConsole({
             </div>
           </div>
 
-          <button
+          <LoadingButton
             type="submit"
-            disabled={creatingUser}
-            className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+            loading={creatingUser}
+            loadingText="Creating..."
+            className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
           >
             <UserPlus className="h-3.5 w-3.5" />
-            <span>{creatingUser ? "Creating..." : "Create Account"}</span>
-          </button>
+            <span>Create Account</span>
+          </LoadingButton>
         </form>
 
         <form
@@ -379,14 +381,15 @@ export function AdminConsole({
             </div>
           </div>
 
-          <button
+          <LoadingButton
             type="submit"
-            disabled={savingSettings}
-            className="inline-flex items-center gap-2 rounded-md bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-60 dark:bg-slate-100 dark:text-slate-900"
+            loading={savingSettings}
+            loadingText="Saving..."
+            className="rounded-md bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900"
           >
             <Save className="h-3.5 w-3.5" />
-            <span>{savingSettings ? "Saving..." : "Save Threshold Settings"}</span>
-          </button>
+            <span>Save Threshold Settings</span>
+          </LoadingButton>
         </form>
       </div>
 

@@ -1,6 +1,7 @@
-import { ArrowLeftRight, ArrowRight, Building2, CheckCircle2, Layers, Package, PackageCheck, ShieldCheck, ShoppingCart, Truck } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, Building2, CheckCircle2, Gauge, Layers, Package, PackageCheck, ShieldCheck, ShoppingCart, Truck } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { DashboardQuickSearchCard } from "@/components/dashboard-quick-search-card";
 import { AuthError, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ROLE_META, ROLE_PERMISSIONS } from "@/lib/rbac";
@@ -131,6 +132,13 @@ export default async function WorkspaceOverviewPage() {
             <ArrowLeftRight className="h-3.5 w-3.5" />
             <span>Inventory Ops</span>
           </Link>
+          <Link
+            href="/benchmarks"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+          >
+            <Gauge className="h-3.5 w-3.5" />
+            <span>Q13 Benchmarks</span>
+          </Link>
           {actor.role === "ADMIN" && (
             <Link
               href="/admin"
@@ -143,6 +151,8 @@ export default async function WorkspaceOverviewPage() {
           )}
         </div>
       </div>
+
+      <DashboardQuickSearchCard />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {statCards.map((card) => {

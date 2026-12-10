@@ -2,6 +2,15 @@
 
 All notable milestones and verified changes are documented in this file.
 
+## [0.5.0] — Milestone 5: Q13 Faster Search & Retrieval, Benchmarking & Loading UX (2026-12-10)
+### Added
+- **Q13 Optimized Search Engine** ([src/server/search.ts](file:///c:/Users/Lokesh/Desktop/TQM/Project/src/server/search.ts), [src/lib/explain-plan.ts](file:///c:/Users/Lokesh/Desktop/TQM/Project/src/lib/explain-plan.ts)): Single-pass SQL/CTE product search supporting SKU, barcode, name/description (`pg_trgm`), category, supplier, warehouse, stock status, created/updated date ranges, deterministic bidirectional sorting, `COUNT(*) OVER()`, batched hydration (zero N+1), and optional `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` inspection (`includePlan=1`).
+- **Q13 Global Quick Search (`Ctrl+K` / `Cmd+K`)** ([src/components/quick-search.tsx](file:///c:/Users/Lokesh/Desktop/TQM/Project/src/components/quick-search.tsx), `/api/search/quick`, Dashboard card): Debounced multi-entity search across Products, Suppliers, Warehouses, POs, and GRNs with keyboard navigation, spinner, empty state, error/retry state, and live `dbMs` / `apiMs` / `clientMs` badges.
+- **Saved Search Presets (`PROPOSED`)** (`/api/search/presets`): User-scoped filter/sort preset persistence explicitly labeled **`PROPOSED` — awaiting instructor confirmation** per `DEC-11`.
+- **Isolated `1K` / `10K` / `25K` Benchmark Lab** ([src/server/benchmarks.ts](file:///c:/Users/Lokesh/Desktop/TQM/Project/src/server/benchmarks.ts), [prisma/seed-benchmarks.ts](file:///c:/Users/Lokesh/Desktop/TQM/Project/prisma/seed-benchmarks.ts), `/benchmarks`, `/api/benchmarks/*`): Idempotent seeding of 3 isolated datasets (`1,000`, `10,000`, `25,000` rows + PostgreSQL `ANALYZE`), side-by-side `INDEXED_BTREE_GIN` vs. `UNINDEXED_SEQ_SCAN` cold/warm execution (`min`/`avg`/`median`/`max` `dbMs`, `avgApiMs`, `avgClientMs`, and real `EXPLAIN ANALYZE` buffer/scan nodes), and documented measurements in [docs/PERFORMANCE_BENCHMARKS.md](file:///c:/Users/Lokesh/Desktop/TQM/Project/docs/PERFORMANCE_BENCHMARKS.md).
+- **Consistent Loading & Feedback System**: Next.js `loading.tsx` structural route skeletons across all 9 `(dashboard)` routes, top route-transition progress indicator, `TableSkeleton`, `InlineErrorState` with retry, `EmptyState`, `LoadingButton` duplicate-submission guards across all operational workspaces, and `prefers-reduced-motion` accessibility CSS.
+- **Automated Tests**: Added `tests/milestone5-loading-and-presets.test.ts` and `tests/milestone5-q13-search-and-benchmarks.integration.test.ts`.
+
 ## [0.4.0] — Milestone 4: Procurement, GRN, Global WAC & Warehouse Transfers (2026-12-10)
 ### Added
 - Prisma migration `20261210171200_milestone4_procurement_grn_transfers` adding `ExcessDecision`/`DefectDecision` enums, idempotency keys on PR/PO/Transfer dispatch & receipt, and `CHECK` constraints for GRN & Transfer bounds.

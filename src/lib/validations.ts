@@ -300,3 +300,34 @@ export const receiveTransferSchema = z.object({
     )
     .min(1),
 });
+
+export const createSearchPresetSchema = z.object({
+  name: z.string().trim().min(2, "Preset name is required.").max(60),
+  filtersJson: z.record(z.string(), z.string()),
+  sortBy: z.enum([
+    "name",
+    "quantity",
+    "costPrice",
+    "sellingPrice",
+    "createdAt",
+    "updatedAt",
+  ]),
+  sortOrder: z.enum(["asc", "desc"]),
+});
+
+export const seedBenchmarkSchema = z.object({
+  datasetSize: z.union([z.literal(1000), z.literal(10000), z.literal(25000)]),
+});
+
+export const runBenchmarkSchema = z.object({
+  datasetSize: z.union([z.literal(1000), z.literal(10000), z.literal(25000)]),
+  searchMethod: z.enum(["INDEXED_BTREE_GIN", "UNINDEXED_SEQ_SCAN"]),
+  filterProfile: z.enum(["NAME_SUBSTRING", "SKU_EXACT", "CATEGORY_AND_PRICE"]),
+  queryText: z.string().trim().max(80).default("Proximity Sensor"),
+  iterations: z.coerce.number().int().min(1).max(15).default(5),
+  isWarmRun: z.boolean().default(true),
+});
+
+export const benchmarkClientTimingSchema = z.object({
+  clientMs: z.coerce.number().nonnegative().max(120000),
+});

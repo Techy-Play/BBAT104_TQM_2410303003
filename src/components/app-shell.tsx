@@ -7,6 +7,7 @@ import {
   Building2,
   ChevronLeft,
   ChevronRight,
+  Gauge,
   LayoutDashboard,
   LogOut,
   Moon,
@@ -20,8 +21,9 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAppUi } from "@/components/providers";
+import { QuickSearch } from "@/components/quick-search";
 import { ROLE_META } from "@/lib/rbac";
 
 interface AppShellProps {
@@ -38,6 +40,11 @@ export function AppShell({ user, children }: AppShellProps) {
   const pathname = usePathname();
   const { theme, toggleTheme } = useAppUi();
   const [collapsed, setCollapsed] = useState(false);
+  const [navigatingTo, setNavigatingTo] = useState<string | null>(null);
+
+  useEffect(() => {
+    setNavigatingTo(null);
+  }, [pathname]);
 
   const roleMeta = ROLE_META[user.role];
 
@@ -85,6 +92,12 @@ export function AppShell({ user, children }: AppShellProps) {
       visible: true,
     },
     {
+      label: "Q13 Benchmarks",
+      href: "/benchmarks",
+      icon: Gauge,
+      visible: true,
+    },
+    {
       label: "Admin & RBAC",
       href: "/admin",
       icon: ShieldCheck,
@@ -93,7 +106,6 @@ export function AppShell({ user, children }: AppShellProps) {
   ].filter((item) => item.visible);
 
   const plannedMilestones = [
-    { label: "Q13 Search & Benchmarks", milestone: "Milestone 5" },
     { label: "Reports & TQM Hub", milestone: "Milestone 6" },
   ];
 
@@ -146,6 +158,9 @@ export function AppShell({ user, children }: AppShellProps) {
               <Link
                 key={item.href}
                 href={item.href}
+                onClick={() => {
+                  if (item.href !== pathname) setNavigatingTo(item.href);
+                }}
                 className={`flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-colors ${
                   active
                     ? "bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
@@ -208,16 +223,25 @@ export function AppShell({ user, children }: AppShellProps) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center justify-between border-b border-slate-200 bg-white px-6 dark:border-slate-800 dark:bg-slate-900">
+        {navigatingTo && (
+          <div
+            aria-label="Navigating page"
+            className="h-0.5 w-full bg-blue-600 motion-safe:animate-pulse motion-reduce:animate-none"
+          />
+        )}
+        <header className="flex h-14 items-center justify-between gap-3 border-b border-slate-200 bg-white px-6 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
             <span className="font-medium text-slate-800 dark:text-slate-200">StockFlow</span>
             <span>/</span>
-            <span>{pathname === "/admin" ? "Admin & RBAC Console" : "Workspace Overview"}</span>
+            <span className="truncate">
+              {pathname === "/" ? "Workspace Overview" : pathname.slice(1).toUpperCase()}
+            </span>
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="hidden rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600 sm:inline-block dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-              Milestone 4: Purchasing, GRN &amp; Transfers
+          <div className="flex items-center gap-2.5">
+            <QuickSearch />
+            <span className="hidden rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600 lg:inline-block dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              Q13 Search &amp; Benchmark Ready
             </span>
             <button
               type="button"

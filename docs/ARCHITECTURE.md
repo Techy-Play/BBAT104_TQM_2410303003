@@ -86,18 +86,25 @@ flowchart TB
   $$\text{New WAC} = \frac{(\text{Existing Total On-Hand Qty} \times \text{Current WAC}) + (\text{Accepted Qty} \times \text{PO Unit Cost})}{\text{Existing Total On-Hand Qty} + \text{Accepted Qty}}$$
   *(Acquires `SELECT ... FROM "Product" FOR UPDATE` inside the GRN transaction so concurrent receipts serialize cleanly; when existing quantity is `0`, WAC becomes `PO Unit Cost`, using `Product.costPrice` only as initial fallback.)*
 
-### 2.4 Q13 Search, Telemetry & Isolated Benchmarking (`src/server/search/`, `src/app/benchmarks/`)
+### 2.4 Q13 Search, Telemetry, Loading UX & Isolated Benchmarking (`src/server/search.ts`, `src/server/benchmarks.ts`, `src/app/(dashboard)/benchmarks/`)
 - **Three Independent Latency Measurements**:
-  1. **Database Query Time (`dbMs`)**: Captured via `performance.now()` wrapping only the Prisma/SQL data query (`findMany` + `count` or benchmark query).
-  2. **API Response Time (`apiMs`)**: Captured via `performance.now()` across the full server endpoint handler (auth + validation + DB + formatting).
-  3. **Client Elapsed Time (`clientMs`)**: Captured via `performance.now()` in the browser from `fetch()` call start to parsed response receipt.
-- **Query Optimization Practices**:
+  1. **Database Query Time (`dbMs`)**: Captured via `performance.now()` wrapping only the parameterized SQL/CTE data query (or isolated benchmark query).
+  2. **API Response Time (`apiMs`)**: Captured via `performance.now()` across the full server endpoint handler (`apiStart = performance.now()` through JSON serialization).
+  3. **Client Elapsed Time (`clientMs`)**: Captured via `performance.now()` in the browser around `fetch()`, never mislabeled as DB execution time; optionally persisted on benchmark runs via `PATCH /api/benchmarks/[id]/client-timing`.
+- **Query Optimization Practices (`src/server/search.ts` + `src/lib/explain-plan.ts`)**:
+  - Single-pass CTE with `COUNT(*) OVER()` window count and batched relational detail loading (zero N+1 queries).
   - Composite `BTREE` indexes on `sku`, `barcode`, `categoryId`, `preferredSupplierId`, `status`, `createdAt`, `updatedAt`.
-  - PostgreSQL `pg_trgm` GIN index on `Product.name` for fast case-insensitive substring/fuzzy matching (`ILIKE '%term%'`).
-  - Strict `select` projections and server-side pagination (`take`/`skip` or cursor) preventing N+1 queries.
-- **Isolated Benchmark Environment**:
+  - PostgreSQL `pg_trgm` GIN index on `Product.name` for case-insensitive substring matching (`ILIKE '%term%'`), plus `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` inspection (`includePlan=1`) parsed recursively by `extractPostgresPlanSummary()`.
+- **Global Quick Search (`src/components/quick-search.tsx`) & Saved Search Presets (`PROPOSED`)**:
+  - `Ctrl+K` / `Cmd+K` global dialog + dashboard Quick Search card (`DashboardQuickSearchCard`), `180ms` debounce, keyboard `ArrowUp/Down/Enter/Escape`, loading spinner, empty state, and error + retry state.
+  - User-scoped `SavedSearchPreset` CRUD (`/api/search/presets`) explicitly badged **`PROPOSED` (awaiting instructor confirmation)** per `DEC-11`.
+- **Isolated Benchmark Environment (`src/server/benchmarks.ts`, `prisma/seed-benchmarks.ts`)**:
   - Operational tables (`Product`, `StockBalance`, `StockMovement`) are **never** scanned unindexed or polluted with synthetic 25k-row test fixtures.
-  - Three scale-isolated benchmark tables (`BenchmarkCatalog1k`, `BenchmarkCatalog10k`, `BenchmarkCatalog25k`) store reproducible `1,000`, `10,000`, and `25,000` product rows with paired indexed columns (`BTREE` + `pg_trgm` GIN) and unindexed columns on the exact same physical dataset scale, enabling scientifically valid cold/warm latency comparisons (`min`, `avg`, `median`, `max`).
+  - Three scale-isolated benchmark tables (`benchmark_catalog_1k`, `benchmark_catalog_10k`, `benchmark_catalog_25k`) store reproducible `1,000`, `10,000`, and `25,000` product rows with paired indexed columns (`BTREE` + `pg_trgm` GIN) and unindexed columns on the exact same physical dataset scale, enabling scientifically valid cold/warm latency comparisons (`min`, `avg`, `median`, `max`).
+- **Application-Wide Loading & Feedback System (`src/components/ui/loading.tsx`, `loading.tsx` route files, `app/globals.css`)**:
+  - Route navigation progress bar (`app-shell.tsx`) + 9 Next.js `loading.tsx` structural route skeletons across `(dashboard)/*`.
+  - Shared `LoadingButton` disabling duplicate submissions with inline spinner and loading label across auth, catalog, suppliers, procurement, GRN, inventory, transfers, benchmarks, and admin forms.
+  - `TableSkeleton`, `InlineErrorState` (with retry button), `EmptyState`, toast feedback, and `@media (prefers-reduced-motion: reduce)` CSS support.
 
 ### 2.5 Reporting, Exports & TQM Hub (`src/server/reports/`, `src/server/tqm/`)
 - **Exports**: Server/streamed CSV (`text/csv`), Excel (`.xlsx` via `exceljs`), and PDF (`.pdf` via `jspdf` + `jspdf-autotable`) synchronized with active UI filters.

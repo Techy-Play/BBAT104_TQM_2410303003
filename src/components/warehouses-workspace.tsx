@@ -4,6 +4,7 @@ import type { Role } from "@prisma/client";
 import { ArrowRight, Building2, Check, Send, Truck, X } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useAppUi } from "@/components/providers";
+import { LoadingButton } from "@/components/ui/loading";
 
 export interface WarehouseCard {
   id: string;
@@ -94,6 +95,7 @@ export function WarehousesWorkspace({
   const [notes, setNotes] = useState("");
   const [trfKey, setTrfKey] = useState(() => makeKey("trf"));
   const [creating, setCreating] = useState(false);
+  const [busyTrfId, setBusyTrfId] = useState<string | null>(null);
 
   // Receive modal state
   const [receivingTrf, setReceivingTrf] = useState<TransferRow | null>(null);
@@ -172,41 +174,51 @@ export function WarehousesWorkspace({
   }
 
   async function handleApprove(id: string, decision: "APPROVE" | "REJECT") {
-    const res = await fetch(`/api/warehouses/transfers/${id}/approve`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ decision }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      pushToast({ type: "error", title: "Action rejected", message: data.error });
-      return;
+    setBusyTrfId(id);
+    try {
+      const res = await fetch(`/api/warehouses/transfers/${id}/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        pushToast({ type: "error", title: "Action rejected", message: data.error });
+        return;
+      }
+      pushToast({
+        type: "success",
+        title: decision === "APPROVE" ? "Transfer approved" : "Transfer rejected",
+        message: data.transfer.transferNumber,
+      });
+      await reloadTransfers();
+    } finally {
+      setBusyTrfId(null);
     }
-    pushToast({
-      type: "success",
-      title: decision === "APPROVE" ? "Transfer approved" : "Transfer rejected",
-      message: data.transfer.transferNumber,
-    });
-    await reloadTransfers();
   }
 
   async function handleDispatch(id: string) {
-    const res = await fetch(`/api/warehouses/transfers/${id}/dispatch`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ dispatchIdempotencyKey: makeKey("dsp") }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      pushToast({ type: "error", title: "Dispatch failed", message: data.error });
-      return;
+    setBusyTrfId(id);
+    try {
+      const res = await fetch(`/api/warehouses/transfers/${id}/dispatch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dispatchIdempotencyKey: makeKey("dsp") }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        pushToast({ type: "error", title: "Dispatch failed", message: data.error });
+        return;
+      }
+      pushToast({
+        type: "info",
+        title: "Stock dispatched (In-Transit)",
+        message: data.transfer.transferNumber,
+      });
+      await reloadTransfers();
+    } finally {
+      setBusyTrfId(null);
     }
-    pushToast({
-      type: "info",
-      title: "Stock dispatched (In-Transit)",
-      message: data.transfer.transferNumber,
-    });
-    await reloadTransfers();
   }
 
   function openReceiveModal(t: TransferRow) {
@@ -394,13 +406,14 @@ export function WarehousesWorkspace({
               />
             </div>
 
-            <button
+            <LoadingButton
               type="submit"
-              disabled={creating}
-              className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+              loading={creating}
+              loadingText="Submitting..."
+              className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
             >
-              {creating ? "Submitting..." : "Submit Transfer Request"}
-            </button>
+              Submit Transfer Request
+            </LoadingButton>
           </form>
         )}
 
@@ -474,20 +487,24 @@ export function WarehousesWorkspace({
                         <td className="px-3 py-2.5 text-right align-top">
                           {t.status === "REQUESTED" && canApproveThis && (
                             <div className="inline-flex gap-1.5">
-                              <button
+                              <LoadingButton
                                 type="button"
+                                loading={busyTrfId === t.id}
+                                loadingText="..."
                                 onClick={() => void handleApprove(t.id, "APPROVE")}
-                                className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-700"
+                                className="rounded bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-700"
                               >
                                 <Check className="h-3 w-3" /> Approve
-                              </button>
-                              <button
+                              </LoadingButton>
+                              <LoadingButton
                                 type="button"
+                                loading={busyTrfId === t.id}
+                                loadingText="..."
                                 onClick={() => void handleApprove(t.id, "REJECT")}
-                                className="inline-flex items-center gap-1 rounded bg-rose-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
+                                className="rounded bg-rose-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
                               >
                                 <X className="h-3 w-3" /> Reject
-                              </button>
+                              </LoadingButton>
                             </div>
                           )}
                           {t.status === "REQUESTED" && t.requestedBy.id === currentUserId && (
@@ -496,13 +513,15 @@ export function WarehousesWorkspace({
                             </span>
                           )}
                           {t.status === "APPROVED" && canDispatchOrReceive && (
-                            <button
+                            <LoadingButton
                               type="button"
+                              loading={busyTrfId === t.id}
+                              loadingText="Dispatching..."
                               onClick={() => void handleDispatch(t.id)}
-                              className="inline-flex items-center gap-1 rounded bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-700"
+                              className="rounded bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-700"
                             >
                               <Send className="h-3 w-3" /> Dispatch
-                            </button>
+                            </LoadingButton>
                           )}
                           {t.status === "DISPATCHED" && canDispatchOrReceive && (
                             <button
@@ -600,13 +619,14 @@ export function WarehousesWorkspace({
               >
                 Cancel
               </button>
-              <button
+              <LoadingButton
                 type="submit"
-                disabled={submittingReceive}
-                className="rounded bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
+                loading={submittingReceive}
+                loadingText="Posting Receipt..."
+                className="rounded bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700"
               >
-                {submittingReceive ? "Posting Receipt..." : "Confirm Receipt"}
-              </button>
+                Confirm Receipt
+              </LoadingButton>
             </div>
           </form>
         </div>

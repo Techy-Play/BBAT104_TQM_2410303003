@@ -4,6 +4,7 @@ import type { Role, SupplierStatus } from "@prisma/client";
 import { Building2, Eye, Pencil, Plus, Search } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useAppUi } from "@/components/providers";
+import { LoadingButton } from "@/components/ui/loading";
 
 export interface SupplierRow {
   id: string;
@@ -431,13 +432,14 @@ export function SuppliersWorkspace({
               >
                 Cancel
               </button>
-              <button
+              <LoadingButton
                 type="submit"
-                disabled={creating}
-                className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+                loading={creating}
+                loadingText="Registering..."
+                className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
               >
-                {creating ? "Saving..." : "Register Supplier"}
-              </button>
+                Register Supplier
+              </LoadingButton>
             </div>
           </form>
         </div>
@@ -516,13 +518,14 @@ export function SuppliersWorkspace({
               >
                 Cancel
               </button>
-              <button
+              <LoadingButton
                 type="submit"
-                disabled={saving}
-                className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+                loading={saving}
+                loadingText="Saving..."
+                className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
               >
-                {saving ? "Saving..." : "Save Supplier"}
-              </button>
+                Save Supplier
+              </LoadingButton>
             </div>
           </form>
         </div>

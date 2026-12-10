@@ -4,6 +4,7 @@ import type { Role } from "@prisma/client";
 import { AlertTriangle, CheckCircle2, ClipboardList, PackageCheck } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useAppUi } from "@/components/providers";
+import { LoadingButton } from "@/components/ui/loading";
 
 export interface ReceivablePoRow {
   id: string;
@@ -427,13 +428,14 @@ export function ReceivingWorkspace({
                   placeholder="Delivery challan / inspection notes (optional)"
                   className="min-w-72 flex-1 rounded-md border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
                 />
-                <button
+                <LoadingButton
                   type="submit"
-                  disabled={submittingGrn}
-                  className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+                  loading={submittingGrn}
+                  loadingText="Confirming GRN..."
+                  className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
                 >
-                  {submittingGrn ? "Confirming GRN..." : "Confirm GRN & Post Accepted Stock"}
-                </button>
+                  Confirm GRN &amp; Post Accepted Stock
+                </LoadingButton>
               </div>
             </>
           )}
@@ -648,13 +650,14 @@ export function ReceivingWorkspace({
               >
                 Cancel
               </button>
-              <button
+              <LoadingButton
                 type="submit"
-                disabled={verifying}
-                className="rounded bg-amber-600 px-4 py-2 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-60"
+                loading={verifying}
+                loadingText="Resolving..."
+                className="rounded bg-amber-600 px-4 py-2 text-xs font-medium text-white hover:bg-amber-700"
               >
-                {verifying ? "Resolving..." : "Confirm Verification"}
-              </button>
+                Confirm Verification
+              </LoadingButton>
             </div>
           </form>
         </div>

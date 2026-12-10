@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { useState } from "react";
 import { useAppUi } from "@/components/providers";
+import { LoadingButton } from "@/components/ui/loading";
 import { DEMO_ACCOUNTS } from "@/lib/demo-accounts";
 import { ROLE_META } from "@/lib/rbac";
 import { loginSchema } from "@/lib/validations";
@@ -144,13 +145,14 @@ export default function LoginPage() {
               </div>
             </div>
 
-            <button
+            <LoadingButton
               type="submit"
-              disabled={submitting}
-              className="w-full rounded-md bg-blue-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+              loading={submitting}
+              loadingText="Verifying session..."
+              className="w-full rounded-md bg-blue-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700"
             >
-              {submitting ? "Verifying session..." : "Sign In"}
-            </button>
+              Sign In
+            </LoadingButton>
           </form>
         </div>
 

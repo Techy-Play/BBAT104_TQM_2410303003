@@ -4,6 +4,7 @@ import type { Role } from "@prisma/client";
 import { ArrowRightCircle, Check, FileText, Plus, ShoppingCart, X } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useAppUi } from "@/components/providers";
+import { LoadingButton } from "@/components/ui/loading";
 
 interface OptionRef {
   id: string;
@@ -123,6 +124,7 @@ export function PurchasesWorkspace({
   const [poNotes, setPoNotes] = useState("");
   const [poKey, setPoKey] = useState(() => makeKey("po"));
   const [creatingPo, setCreatingPo] = useState(false);
+  const [busyDocId, setBusyDocId] = useState<string | null>(null);
 
   const reloadAll = useCallback(async () => {
     const [prRes, poRes] = await Promise.all([
@@ -168,22 +170,27 @@ export function PurchasesWorkspace({
   }
 
   async function handleResolvePr(id: string, decision: "APPROVE" | "REJECT") {
-    const res = await fetch(`/api/purchases/requests/${id}/resolve`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ decision }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      pushToast({ type: "error", title: "PR action rejected", message: data.error });
-      return;
+    setBusyDocId(id);
+    try {
+      const res = await fetch(`/api/purchases/requests/${id}/resolve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        pushToast({ type: "error", title: "PR action rejected", message: data.error });
+        return;
+      }
+      pushToast({
+        type: "success",
+        title: `PR ${decision === "APPROVE" ? "approved" : "rejected"}`,
+        message: data.purchaseRequest.prNumber,
+      });
+      await reloadAll();
+    } finally {
+      setBusyDocId(null);
     }
-    pushToast({
-      type: "success",
-      title: `PR ${decision === "APPROVE" ? "approved" : "rejected"}`,
-      message: data.purchaseRequest.prNumber,
-    });
-    await reloadAll();
   }
 
   function prefillPoFromPr(pr: PrRow) {
@@ -253,22 +260,27 @@ export function PurchasesWorkspace({
   }
 
   async function handleResolvePo(id: string, decision: "APPROVE" | "REJECT") {
-    const res = await fetch(`/api/purchases/orders/${id}/resolve`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ decision }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      pushToast({ type: "error", title: "PO action rejected", message: data.error });
-      return;
+    setBusyDocId(id);
+    try {
+      const res = await fetch(`/api/purchases/orders/${id}/resolve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        pushToast({ type: "error", title: "PO action rejected", message: data.error });
+        return;
+      }
+      pushToast({
+        type: "success",
+        title: decision === "APPROVE" ? "PO Approved for Receiving" : "PO Cancelled",
+        message: data.purchaseOrder.poNumber,
+      });
+      await reloadAll();
+    } finally {
+      setBusyDocId(null);
     }
-    pushToast({
-      type: "success",
-      title: decision === "APPROVE" ? "PO Approved for Receiving" : "PO Cancelled",
-      message: data.purchaseOrder.poNumber,
-    });
-    await reloadAll();
   }
 
   const approvedPrs = prs.filter((p) => p.status === "APPROVED");
@@ -372,13 +384,14 @@ export function PurchasesWorkspace({
                   className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
                 />
               </div>
-              <button
+              <LoadingButton
                 type="submit"
-                disabled={creatingPr}
-                className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+                loading={creatingPr}
+                loadingText="Submitting..."
+                className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
               >
-                {creatingPr ? "Submitting..." : "Submit Purchase Request"}
-              </button>
+                Submit Purchase Request
+              </LoadingButton>
             </form>
           )}
 
@@ -444,20 +457,24 @@ export function PurchasesWorkspace({
                           <td className="px-3 py-2.5 text-right align-top">
                             {pr.status === "PENDING_APPROVAL" && canResolveThis && (
                               <div className="inline-flex gap-1.5">
-                                <button
+                                <LoadingButton
                                   type="button"
+                                  loading={busyDocId === pr.id}
+                                  loadingText="..."
                                   onClick={() => void handleResolvePr(pr.id, "APPROVE")}
-                                  className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-700"
+                                  className="rounded bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-700"
                                 >
                                   <Check className="h-3 w-3" /> Approve
-                                </button>
-                                <button
+                                </LoadingButton>
+                                <LoadingButton
                                   type="button"
+                                  loading={busyDocId === pr.id}
+                                  loadingText="..."
                                   onClick={() => void handleResolvePr(pr.id, "REJECT")}
-                                  className="inline-flex items-center gap-1 rounded bg-rose-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
+                                  className="rounded bg-rose-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
                                 >
                                   <X className="h-3 w-3" /> Reject
-                                </button>
+                                </LoadingButton>
                               </div>
                             )}
                             {pr.status === "PENDING_APPROVAL" &&
@@ -594,13 +611,14 @@ export function PurchasesWorkspace({
                   className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
                 />
               </div>
-              <button
+              <LoadingButton
                 type="submit"
-                disabled={creatingPo}
-                className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+                loading={creatingPo}
+                loadingText="Creating PO..."
+                className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
               >
-                {creatingPo ? "Creating PO..." : "Create Purchase Order"}
-              </button>
+                Create Purchase Order
+              </LoadingButton>
             </form>
           )}
 
@@ -677,20 +695,24 @@ export function PurchasesWorkspace({
                             {po.status === "PENDING_APPROVAL" ? (
                               canApproveThis ? (
                                 <div className="inline-flex gap-1.5">
-                                  <button
+                                  <LoadingButton
                                     type="button"
+                                    loading={busyDocId === po.id}
+                                    loadingText="..."
                                     onClick={() => void handleResolvePo(po.id, "APPROVE")}
                                     className="rounded bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-700"
                                   >
                                     Approve PO
-                                  </button>
-                                  <button
+                                  </LoadingButton>
+                                  <LoadingButton
                                     type="button"
+                                    loading={busyDocId === po.id}
+                                    loadingText="..."
                                     onClick={() => void handleResolvePo(po.id, "REJECT")}
                                     className="rounded bg-rose-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
                                   >
                                     Cancel
-                                  </button>
+                                  </LoadingButton>
                                 </div>
                               ) : (
                                 <span className="text-[11px] text-slate-400">

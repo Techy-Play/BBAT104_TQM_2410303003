@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useAppUi } from "@/components/providers";
+import { LoadingButton } from "@/components/ui/loading";
 import type { ReconciliationSummary } from "@/server/reconciliation";
 
 interface WarehouseOption {
@@ -158,6 +159,7 @@ export function InventoryWorkspace({
   const [movements, setMovements] = useState<LedgerRow[]>(initialMovements);
   const [reconcileResult, setReconcileResult] = useState<ReconciliationSummary | null>(null);
   const [reconciling, setReconciling] = useState(false);
+  const [busyActionId, setBusyActionId] = useState<string | null>(null);
 
   // Issue form
   const [issueWhId, setIssueWhId] = useState(warehouses[0]?.id ?? "");
@@ -266,22 +268,27 @@ export function InventoryWorkspace({
   }
 
   async function handleResolveIssue(id: string, decision: "APPROVE" | "REJECT") {
-    const res = await fetch(`/api/inventory/issues/${id}/resolve`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ decision }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      pushToast({ type: "error", title: "Action rejected", message: data.error });
-      return;
+    setBusyActionId(id);
+    try {
+      const res = await fetch(`/api/inventory/issues/${id}/resolve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        pushToast({ type: "error", title: "Action rejected", message: data.error });
+        return;
+      }
+      pushToast({
+        type: "success",
+        title: `Issue ${decision === "APPROVE" ? "approved" : "rejected"}`,
+        message: data.issue.issueNumber,
+      });
+      await reloadAll();
+    } finally {
+      setBusyActionId(null);
     }
-    pushToast({
-      type: "success",
-      title: `Issue ${decision === "APPROVE" ? "approved" : "rejected"}`,
-      message: data.issue.issueNumber,
-    });
-    await reloadAll();
   }
 
   async function handleSubmitReturn(e: React.FormEvent) {
@@ -379,22 +386,27 @@ export function InventoryWorkspace({
   }
 
   async function handleResolveAdjustment(id: string, decision: "APPROVE" | "REJECT") {
-    const res = await fetch(`/api/inventory/adjustments/${id}/resolve`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ decision }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      pushToast({ type: "error", title: "Action rejected", message: data.error });
-      return;
+    setBusyActionId(id);
+    try {
+      const res = await fetch(`/api/inventory/adjustments/${id}/resolve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        pushToast({ type: "error", title: "Action rejected", message: data.error });
+        return;
+      }
+      pushToast({
+        type: "success",
+        title: `Adjustment ${decision === "APPROVE" ? "approved" : "rejected"}`,
+        message: data.adjustment.adjNumber,
+      });
+      await reloadAll();
+    } finally {
+      setBusyActionId(null);
     }
-    pushToast({
-      type: "success",
-      title: `Adjustment ${decision === "APPROVE" ? "approved" : "rejected"}`,
-      message: data.adjustment.adjNumber,
-    });
-    await reloadAll();
   }
 
   async function handleRunReconciliation() {
@@ -552,13 +564,14 @@ export function InventoryWorkspace({
                   : "Within threshold — posts immediately on submit."}
               </div>
 
-              <button
+              <LoadingButton
                 type="submit"
-                disabled={submittingIssue}
-                className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+                loading={submittingIssue}
+                loadingText="Posting Issue..."
+                className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
               >
-                {submittingIssue ? "Processing..." : "Submit Material Issue"}
-              </button>
+                Submit Material Issue
+              </LoadingButton>
             </form>
           )}
 
@@ -630,20 +643,24 @@ export function InventoryWorkspace({
                             {iss.status === "PENDING_APPROVAL" ? (
                               canResolveThis ? (
                                 <div className="inline-flex gap-1.5">
-                                  <button
+                                  <LoadingButton
                                     type="button"
+                                    loading={busyActionId === iss.id}
+                                    loadingText="..."
                                     onClick={() => void handleResolveIssue(iss.id, "APPROVE")}
                                     className="rounded bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-700"
                                   >
                                     Approve
-                                  </button>
-                                  <button
+                                  </LoadingButton>
+                                  <LoadingButton
                                     type="button"
+                                    loading={busyActionId === iss.id}
+                                    loadingText="..."
                                     onClick={() => void handleResolveIssue(iss.id, "REJECT")}
                                     className="rounded bg-rose-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
                                   >
                                     Reject
-                                  </button>
+                                  </LoadingButton>
                                 </div>
                               ) : (
                                 <span className="text-[11px] text-slate-400">
@@ -741,13 +758,15 @@ export function InventoryWorkspace({
                 />
               </div>
 
-              <button
+              <LoadingButton
                 type="submit"
-                disabled={submittingReturn || !selectedIssueId}
-                className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+                loading={submittingReturn}
+                disabled={!selectedIssueId}
+                loadingText="Recording Return..."
+                className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
               >
-                {submittingReturn ? "Recording Return..." : "Post Material Return"}
-              </button>
+                Post Material Return
+              </LoadingButton>
             </form>
           )}
 
@@ -884,13 +903,14 @@ export function InventoryWorkspace({
                   : "Normal threshold — Inventory Manager or Admin approval."}
               </div>
 
-              <button
+              <LoadingButton
                 type="submit"
-                disabled={submittingAdj}
-                className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+                loading={submittingAdj}
+                loadingText="Submitting..."
+                className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
               >
-                {submittingAdj ? "Submitting..." : "Submit Adjustment Request"}
-              </button>
+                Submit Adjustment Request
+              </LoadingButton>
             </form>
           )}
 
@@ -968,20 +988,24 @@ export function InventoryWorkspace({
                             {adj.status === "PENDING" ? (
                               canResolve ? (
                                 <div className="inline-flex gap-1.5">
-                                  <button
+                                  <LoadingButton
                                     type="button"
+                                    loading={busyActionId === adj.id}
+                                    loadingText="..."
                                     onClick={() => void handleResolveAdjustment(adj.id, "APPROVE")}
                                     className="rounded bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-700"
                                   >
                                     Approve
-                                  </button>
-                                  <button
+                                  </LoadingButton>
+                                  <LoadingButton
                                     type="button"
+                                    loading={busyActionId === adj.id}
+                                    loadingText="..."
                                     onClick={() => void handleResolveAdjustment(adj.id, "REJECT")}
                                     className="rounded bg-rose-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
                                   >
                                     Reject
-                                  </button>
+                                  </LoadingButton>
                                 </div>
                               ) : (
                                 <span className="text-[11px] text-slate-400">
@@ -1102,15 +1126,16 @@ export function InventoryWorkspace({
               </p>
             </div>
             {canReconcile ? (
-              <button
+              <LoadingButton
                 type="button"
-                disabled={reconciling}
+                loading={reconciling}
+                loadingText="Verifying Ledger..."
                 onClick={handleRunReconciliation}
-                className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+                className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
               >
                 <ArrowLeftRight className="h-4 w-4" />
-                <span>{reconciling ? "Verifying..." : "Run Reconciliation Now"}</span>
-              </button>
+                <span>Run Reconciliation Now</span>
+              </LoadingButton>
             ) : (
               <span className="text-xs text-slate-500">
                 Inventory Manager or Admin permission required to trigger reconciliation.
