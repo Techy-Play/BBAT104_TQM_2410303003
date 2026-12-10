@@ -48,7 +48,13 @@ export default function LoginPage() {
         title: "Signed in to StockFlow",
         message: `Authenticated as ${parsed.data.email}`,
       });
-      router.push("/");
+      const params = new URLSearchParams(window.location.search);
+      const rawCallback = params.get("callbackUrl") ?? "/";
+      const safeTarget =
+        rawCallback.startsWith("/") && !rawCallback.startsWith("//")
+          ? rawCallback
+          : "/";
+      router.push(safeTarget);
       router.refresh();
     } catch {
       setErrorMessage("Unable to sign in right now. Please try again.");

@@ -1,7 +1,8 @@
 "use client";
 
 import { AlertTriangle, Inbox, Loader2, RefreshCw } from "lucide-react";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { type ButtonHTMLAttributes, type ReactNode, useEffect } from "react";
+import { notifyRouteSkeletonUnmount } from "@/components/navigation-progress";
 
 export function Skeleton({ className = "" }: { className?: string }) {
   return (
@@ -47,10 +48,18 @@ export function DashboardPageSkeleton({
 }: {
   variant?: "cards" | "table" | "split";
 }) {
+  useEffect(() => {
+    return () => {
+      // Schedule microtask/frame check so DOM has removed this skeleton node before testing selector
+      queueMicrotask(() => notifyRouteSkeletonUnmount());
+    };
+  }, []);
+
   return (
     <div
       role="status"
       aria-label="Loading workspace page"
+      data-route-skeleton="true"
       className="mx-auto max-w-7xl space-y-5"
     >
       <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">

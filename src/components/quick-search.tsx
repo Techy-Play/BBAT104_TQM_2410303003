@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { notifyNavigationStart } from "@/components/navigation-progress";
 import { InlineErrorState } from "@/components/ui/loading";
 
 interface QuickSearchPayload {
@@ -193,6 +194,7 @@ export function QuickSearch({
 
   function navigateTo(href: string) {
     setOpen(false);
+    notifyNavigationStart(href);
     router.push(href);
   }
 

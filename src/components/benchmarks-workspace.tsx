@@ -216,26 +216,26 @@ export function BenchmarksWorkspace({
         </div>
 
         {/* Isolated Dataset Cards */}
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <div className="mt-4 grid gap-3 md:grid-cols-3">
           {([1000, 10000, 25000] as const).map((size) => {
             const count = datasets[size];
             const ready = count >= size;
             return (
               <div
                 key={size}
-                className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-950"
+                className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-950"
               >
-                <div>
-                  <div className="flex items-center gap-1.5 font-semibold">
-                    <Database className="h-3.5 w-3.5 text-blue-600" />
-                    <span>{size.toLocaleString()} Row Table</span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 items-center gap-1.5 font-semibold">
+                    <Database className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                    <span className="truncate">{size.toLocaleString()} Row Table</span>
                   </div>
-                  <div className="mt-0.5 font-mono text-[11px] text-slate-500">
+                  <div className="mt-0.5 truncate font-mono text-[11px] text-slate-500">
                     {count.toLocaleString()} / {size.toLocaleString()} seeded
                   </div>
                 </div>
                 {ready ? (
-                  <span className="rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                  <span className="shrink-0 rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
                     Ready
                   </span>
                 ) : canSeed ? (
@@ -244,12 +244,12 @@ export function BenchmarksWorkspace({
                     loading={seedingSize === size}
                     loadingText="Seeding..."
                     onClick={() => void handleSeedDataset(size)}
-                    className="rounded bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-700"
+                    className="shrink-0 rounded bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-700"
                   >
                     Seed {size / 1000}K
                   </LoadingButton>
                 ) : (
-                  <span className="text-[11px] text-amber-600">Needs Seed</span>
+                  <span className="shrink-0 text-[11px] text-amber-600">Needs Seed</span>
                 )}
               </div>
             );

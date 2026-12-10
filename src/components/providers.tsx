@@ -3,6 +3,7 @@
 import { SessionProvider } from "next-auth/react";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { CheckCircle2, AlertTriangle, Info, X } from "lucide-react";
+import { NavigationProgress } from "@/components/navigation-progress";
 
 type Theme = "light" | "dark";
 type ToastType = "success" | "error" | "info";
@@ -66,6 +67,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <SessionProvider>
       <AppUiContext.Provider value={{ theme, toggleTheme, pushToast }}>
+        <NavigationProgress />
         {children}
         <div
           aria-live="polite"

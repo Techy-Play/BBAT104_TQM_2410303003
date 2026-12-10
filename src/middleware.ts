@@ -1,13 +1,14 @@
 import NextAuth from "next-auth";
 import { NextResponse } from "next/server";
 import { authConfig } from "@/lib/auth.config";
+import { buildSameOriginRedirectUrl } from "@/lib/redirect-url";
 
 const { auth } = NextAuth(authConfig);
 
 const PUBLIC_PATHS = ["/login", "/api/auth", "/api/health"];
 
 export default auth((req) => {
-  const { pathname } = req.nextUrl;
+  const { pathname, search } = req.nextUrl;
 
   if (
     PUBLIC_PATHS.some((prefix) => pathname.startsWith(prefix)) ||
@@ -15,7 +16,7 @@ export default auth((req) => {
     pathname === "/favicon.ico"
   ) {
     if (pathname === "/login" && req.auth?.user) {
-      return NextResponse.redirect(new URL("/", req.url));
+      return NextResponse.redirect(buildSameOriginRedirectUrl(req, "/"));
     }
     return NextResponse.next();
   }
@@ -24,8 +25,8 @@ export default auth((req) => {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json({ error: "Authentication required." }, { status: 401 });
     }
-    const loginUrl = new URL("/login", req.url);
-    loginUrl.searchParams.set("callbackUrl", pathname);
+    const loginUrl = buildSameOriginRedirectUrl(req, "/login");
+    loginUrl.searchParams.set("callbackUrl", `${pathname}${search}`);
     return NextResponse.redirect(loginUrl);
   }
 

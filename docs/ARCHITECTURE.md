@@ -125,7 +125,7 @@ flowchart TB
 ```text
 TQM/Project/
 ├── .github/workflows/ci.yml       # Lint, typecheck, Prisma validate, unit/integration tests
-├── docs/                          # 14 synchronized TQM & engineering documents
+├── docs/                          # 14 synchronized TQM & engineering documents (+ root README.md)
 ├── prisma/
 │   ├── schema.prisma              # Normalized relational schema + pg_trgm migration SQL
 │   ├── migrations/                # Versioned SQL migrations
@@ -143,7 +143,7 @@ TQM/Project/
 │   │   │   ├── warehouses/        # Warehouses, bin locations & transfers
 │   │   │   ├── reports/           # Operational reports & CSV/XLSX/PDF exports
 │   │   │   ├── benchmarks/        # Q13 isolated performance benchmark lab
-│   │   │   ├── quality/           # TQM Hub (HOQ, FMEA, Checksheet, Pareto, Fishbone, PDCA)
+│   │   │   ├── tqm/               # TQM Hub (HOQ, FMEA, Checksheet, Pareto, Fishbone, PDCA)
 │   │   │   └── admin/             # Users, RBAC visibility, SystemSettings, AuditLog
 │   │   └── api/                   # Typed Route Handlers (auth, search, benchmarks, exports, workflows)
 │   ├── components/                # Design system primitives, QuickSearch (Cmd+K), Charts, Tables
@@ -161,9 +161,9 @@ TQM/Project/
 
 - **Hosting**: Vercel (Next.js App Router serverless functions + static assets).
 - **Database**: Neon PostgreSQL (`DATABASE_URL` pooled via Neon PgBouncer for app queries; `DIRECT_URL` direct connection for `prisma migrate`).
-- **Environment Variables** (`.env.example`):
+- **Environment Variables** (`.env.example` — see [DEPLOYMENT_CHECKLIST.md](DEPLOYMENT_CHECKLIST.md)):
   - `DATABASE_URL`
   - `DIRECT_URL`
-  - `NEXTAUTH_SECRET` / `AUTH_SECRET`
-  - `AUTH_URL`
+  - `AUTH_SECRET`
+  - `AUTH_URL` / `NEXTAUTH_URL` *(leave unset unless custom domain override is strictly required; `trustHost: true` + `buildSameOriginRedirectUrl()` handle localhost ports & Vercel HTTPS previews dynamically)*
   - `NODE_ENV`
