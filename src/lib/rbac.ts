@@ -15,6 +15,7 @@ export const PERMISSIONS = {
   GRN_RECEIVE: "GRN_RECEIVE",
   GRN_VERIFY_DISCREPANCY: "GRN_VERIFY_DISCREPANCY",
   ISSUE_CREATE: "ISSUE_CREATE",
+  ISSUE_APPROVE: "ISSUE_APPROVE",
   RETURN_CREATE: "RETURN_CREATE",
   ADJUSTMENT_REQUEST: "ADJUSTMENT_REQUEST",
   ADJUSTMENT_APPROVE_NORMAL: "ADJUSTMENT_APPROVE_NORMAL",
@@ -41,6 +42,7 @@ export const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     PERMISSIONS.PR_CREATE,
     PERMISSIONS.GRN_VERIFY_DISCREPANCY,
     PERMISSIONS.ISSUE_CREATE,
+    PERMISSIONS.ISSUE_APPROVE,
     PERMISSIONS.RETURN_CREATE,
     PERMISSIONS.ADJUSTMENT_REQUEST,
     PERMISSIONS.ADJUSTMENT_APPROVE_NORMAL,
@@ -71,6 +73,7 @@ export const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     PERMISSIONS.PR_CREATE,
     PERMISSIONS.GRN_RECEIVE,
     PERMISSIONS.ISSUE_CREATE,
+    PERMISSIONS.ISSUE_APPROVE,
     PERMISSIONS.RETURN_CREATE,
     PERMISSIONS.ADJUSTMENT_REQUEST,
     PERMISSIONS.TRANSFER_REQUEST,
@@ -106,6 +109,20 @@ export const ROLE_META: Record<Role, { label: string; badgeClass: string; summar
 
 export function hasPermission(role: Role, permission: Permission): boolean {
   return ROLE_PERMISSIONS[role]?.has(permission) ?? false;
+}
+
+export class AuthError extends Error {
+  constructor(message = "Authentication required.") {
+    super(message);
+    this.name = "AuthError";
+  }
+}
+
+export class ForbiddenError extends Error {
+  constructor(message = "You do not have permission to perform this action.") {
+    super(message);
+    this.name = "ForbiddenError";
+  }
 }
 
 export class SelfApprovalError extends Error {

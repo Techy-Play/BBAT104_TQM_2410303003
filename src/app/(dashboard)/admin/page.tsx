@@ -62,6 +62,8 @@ export default async function AdminPage() {
         currencySymbol: "₹",
         adjustmentQtyThreshold: 25,
         adjustmentValueThreshold: 10000.0,
+        issueQtyThreshold: 25,
+        issueValueThreshold: 10000.0,
       },
     }),
     prisma.auditLog.findMany({
@@ -94,6 +96,8 @@ export default async function AdminPage() {
         currencySymbol: settings.currencySymbol,
         adjustmentQtyThreshold: settings.adjustmentQtyThreshold,
         adjustmentValueThreshold: Number(settings.adjustmentValueThreshold),
+        issueQtyThreshold: settings.issueQtyThreshold,
+        issueValueThreshold: Number(settings.issueValueThreshold),
       }}
       initialLogs={logs.map((l) => ({ ...l, createdAt: l.createdAt.toISOString() }))}
     />

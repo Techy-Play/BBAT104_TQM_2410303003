@@ -2,14 +2,17 @@
 
 import type { Role } from "@prisma/client";
 import {
+  ArrowLeftRight,
   Boxes,
   ChevronLeft,
   ChevronRight,
   LayoutDashboard,
   LogOut,
   Moon,
+  Package,
   ShieldCheck,
   Sun,
+  Truck,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -43,6 +46,24 @@ export function AppShell({ user, children }: AppShellProps) {
       visible: true,
     },
     {
+      label: "Products & Catalog",
+      href: "/products",
+      icon: Package,
+      visible: true,
+    },
+    {
+      label: "Suppliers",
+      href: "/suppliers",
+      icon: Truck,
+      visible: true,
+    },
+    {
+      label: "Inventory Ops & Ledger",
+      href: "/inventory",
+      icon: ArrowLeftRight,
+      visible: true,
+    },
+    {
       label: "Admin & RBAC",
       href: "/admin",
       icon: ShieldCheck,
@@ -51,7 +72,6 @@ export function AppShell({ user, children }: AppShellProps) {
   ].filter((item) => item.visible);
 
   const plannedMilestones = [
-    { label: "Products & Stock Ops", milestone: "Milestone 3" },
     { label: "Procurement, GRN & Transfers", milestone: "Milestone 4" },
     { label: "Q13 Search & Benchmarks", milestone: "Milestone 5" },
     { label: "Reports & TQM Hub", milestone: "Milestone 6" },
@@ -177,7 +197,7 @@ export function AppShell({ user, children }: AppShellProps) {
 
           <div className="flex items-center gap-3">
             <span className="hidden rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600 sm:inline-block dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-              Milestone 2: Auth &amp; RBAC Active
+              Milestone 3: Catalog, Suppliers &amp; Atomic Stock
             </span>
             <button
               type="button"

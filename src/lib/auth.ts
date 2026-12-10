@@ -5,22 +5,15 @@ import Credentials from "next-auth/providers/credentials";
 import { authConfig } from "@/lib/auth.config";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { hasPermission, type Permission } from "@/lib/rbac";
+import {
+  AuthError,
+  ForbiddenError,
+  hasPermission,
+  type Permission,
+} from "@/lib/rbac";
 import { loginSchema } from "@/lib/validations";
 
-export class AuthError extends Error {
-  constructor(message = "Authentication required.") {
-    super(message);
-    this.name = "AuthError";
-  }
-}
-
-export class ForbiddenError extends Error {
-  constructor(message = "You do not have permission to perform this action.") {
-    super(message);
-    this.name = "ForbiddenError";
-  }
-}
+export { AuthError, ForbiddenError };
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   ...authConfig,

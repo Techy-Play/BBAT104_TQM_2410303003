@@ -21,6 +21,8 @@ export interface SystemSettingRow {
   currencySymbol: string;
   adjustmentQtyThreshold: number;
   adjustmentValueThreshold: number;
+  issueQtyThreshold: number;
+  issueValueThreshold: number;
 }
 
 export interface AuditLogRow {
@@ -331,6 +333,45 @@ export function AdminConsole({
                   setSettings((s) => ({
                     ...s,
                     adjustmentValueThreshold: Number(e.target.value),
+                  }))
+                }
+                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+                Issue Quantity Threshold (Units requiring IM/Admin approval)
+              </label>
+              <input
+                type="number"
+                required
+                min={1}
+                value={settings.issueQtyThreshold}
+                onChange={(e) =>
+                  setSettings((s) => ({
+                    ...s,
+                    issueQtyThreshold: Number(e.target.value),
+                  }))
+                }
+                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+                Issue Value Threshold ({settings.currencySymbol})
+              </label>
+              <input
+                type="number"
+                required
+                min={1}
+                step="0.01"
+                value={settings.issueValueThreshold}
+                onChange={(e) =>
+                  setSettings((s) => ({
+                    ...s,
+                    issueValueThreshold: Number(e.target.value),
                   }))
                 }
                 className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"

@@ -59,7 +59,7 @@ erDiagram
 1. **`User`**
    - `id` (UUID, PK), `email` (Unique), `name`, `passwordHash` (`bcryptjs`), `role` (Enum: `ADMIN | INVENTORY_MANAGER | PURCHASE_MANAGER | STOREKEEPER`), `isActive` (Boolean, default `true`), `tokenVersion` (Int, default `1` — incremented to revoke active JWTs), `createdAt`, `updatedAt`.
 2. **`SystemSetting`**
-   - `id` (String PK, singleton `'GLOBAL'`), `currencyCode` (default `'INR'`), `currencySymbol` (default `'₹'`), `adjustmentQtyThreshold` (Int, default `25`), `adjustmentValueThreshold` (Decimal(12,2), default `10000.00`), `updatedById` (FK -> `User`), `updatedAt`.
+   - `id` (String PK, singleton `'GLOBAL'`), `currencyCode` (default `'INR'`), `currencySymbol` (default `'₹'`), `adjustmentQtyThreshold` (Int, default `25`), `adjustmentValueThreshold` (Decimal(12,2), default `10000.00`), `issueQtyThreshold` (Int, default `25`), `issueValueThreshold` (Decimal(12,2), default `10000.00`), `updatedById` (FK -> `User`), `updatedAt`.
 3. **`AuditLog`**
    - `id` (UUID, PK), `entityType`, `entityId`, `action` (`CREATE | UPDATE | APPROVE | REJECT | DISPATCH | RECEIVE | AUTH_DENIED | USER_DEACTIVATE | ...`), `actorId` (FK -> `User`), `reason` (nullable), `beforeJson` (JSONB), `afterJson` (JSONB), `ipAddress`, `createdAt`.
    - Index: `(entityType, entityId, createdAt DESC)`, `(actorId, createdAt DESC)`.
@@ -105,7 +105,7 @@ erDiagram
 
 ### 2.5 Inventory Operations & Inter-Warehouse Transfers
 17. **`MaterialIssue`**
-    - `id` (UUID, PK), `issueNumber` (Unique), `warehouseId` (FK -> `Warehouse`), `recipientDepartment`, `recipientName`, `idempotencyKey` (Unique), `issuedById` (FK -> `User`), `notes`, `issuedAt`.
+    - `id` (UUID, PK), `issueNumber` (Unique), `warehouseId` (FK -> `Warehouse`), `recipientDepartment`, `recipientName`, `idempotencyKey` (Unique), `status` (`PENDING_APPROVAL | COMPLETED | REJECTED`), `requiresApproval` (Boolean), `totalQty` (Int), `totalEstimatedValue` (Decimal(14,2)), `issuedById` (FK -> `User`), `approvedById` (FK -> `User`, nullable), `approvedAt` (nullable), `rejectionReason` (nullable), `notes`, `issuedAt`.
 18. **`MaterialIssueItem`**
     - `id` (UUID, PK), `issueId` (FK -> `MaterialIssue`), `productId` (FK -> `Product`), `issuedQty` (Int, `CHECK > 0`), `returnedQty` (Int, default `0`, `CHECK <= issuedQty`), `unitCost` (Decimal(12,4)).
 19. **`MaterialReturn`**
@@ -113,7 +113,7 @@ erDiagram
 20. **`MaterialReturnItem`**
     - `id` (UUID, PK), `returnId` (FK -> `MaterialReturn`), `issueItemId` (FK -> `MaterialIssueItem`), `productId` (FK -> `Product`), `returnQty` (Int, `CHECK > 0`).
 21. **`StockAdjustment`**
-    - `id` (UUID, PK), `adjNumber` (Unique), `warehouseId` (FK -> `Warehouse`), `productId` (FK -> `Product`), `type` (`ADJUSTMENT_IN | ADJUSTMENT_OUT | DAMAGED | LOST`), `quantity` (Int, `CHECK > 0`), `estimatedValue` (Decimal(12,2)), `requiresAdminApproval` (Boolean), `reason`, `status` (`PENDING | APPROVED | REJECTED`), `requestedById` (FK -> `User`), `approvedById` (FK -> `User`, nullable), `rejectionReason`, `createdAt`, `resolvedAt`.
+    - `id` (UUID, PK), `adjNumber` (Unique), `warehouseId` (FK -> `Warehouse`), `productId` (FK -> `Product`), `type` (`ADJUSTMENT_IN | ADJUSTMENT_OUT | DAMAGED | LOST`), `quantity` (Int, `CHECK > 0`), `estimatedValue` (Decimal(12,2)), `requiresAdminApproval` (Boolean), `idempotencyKey` (Unique), `reason`, `status` (`PENDING | APPROVED | REJECTED`), `requestedById` (FK -> `User`), `approvedById` (FK -> `User`, nullable), `rejectionReason`, `createdAt`, `resolvedAt`.
 22. **`StockTransfer`**
     - `id` (UUID, PK), `transferNumber` (Unique), `sourceWarehouseId` (FK -> `Warehouse`), `destinationWarehouseId` (FK -> `Warehouse`, `CHECK != sourceWarehouseId`), `status` (`REQUESTED | APPROVED | DISPATCHED | RECEIVED | RECEIVED_WITH_DISCREPANCY | REJECTED`), `notes`, `requestedById` (FK -> `User`), `approvedById` (FK -> `User`, nullable), `dispatchedById` (FK -> `User`, nullable), `receivedById` (FK -> `User`, nullable), `requestedAt`, `approvedAt`, `dispatchedAt`, `receivedAt`.
 23. **`StockTransferItem`**

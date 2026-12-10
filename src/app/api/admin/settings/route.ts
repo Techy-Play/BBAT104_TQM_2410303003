@@ -17,6 +17,8 @@ export async function GET() {
         currencySymbol: "₹",
         adjustmentQtyThreshold: 25,
         adjustmentValueThreshold: 10000.0,
+        issueQtyThreshold: 25,
+        issueValueThreshold: 10000.0,
       },
     });
 
@@ -24,6 +26,7 @@ export async function GET() {
       settings: {
         ...settings,
         adjustmentValueThreshold: Number(settings.adjustmentValueThreshold),
+        issueValueThreshold: Number(settings.issueValueThreshold),
       },
     });
   } catch (error) {
@@ -50,6 +53,12 @@ export async function PATCH(request: Request) {
           currencySymbol: parsed.currencySymbol,
           adjustmentQtyThreshold: parsed.adjustmentQtyThreshold,
           adjustmentValueThreshold: parsed.adjustmentValueThreshold,
+          ...(parsed.issueQtyThreshold !== undefined
+            ? { issueQtyThreshold: parsed.issueQtyThreshold }
+            : {}),
+          ...(parsed.issueValueThreshold !== undefined
+            ? { issueValueThreshold: parsed.issueValueThreshold }
+            : {}),
           updatedById: actor.id,
         },
         create: {
@@ -58,6 +67,8 @@ export async function PATCH(request: Request) {
           currencySymbol: parsed.currencySymbol,
           adjustmentQtyThreshold: parsed.adjustmentQtyThreshold,
           adjustmentValueThreshold: parsed.adjustmentValueThreshold,
+          issueQtyThreshold: parsed.issueQtyThreshold ?? 25,
+          issueValueThreshold: parsed.issueValueThreshold ?? 10000.0,
           updatedById: actor.id,
         },
       });
@@ -68,13 +79,15 @@ export async function PATCH(request: Request) {
           entityId: "GLOBAL",
           action: "SETTINGS_UPDATE",
           actorId: actor.id,
-          reason: "Updated currency or adjustment approval thresholds",
+          reason: "Updated currency or approval thresholds",
           beforeJson: existing
             ? {
                 currencyCode: existing.currencyCode,
                 currencySymbol: existing.currencySymbol,
                 adjustmentQtyThreshold: existing.adjustmentQtyThreshold,
                 adjustmentValueThreshold: Number(existing.adjustmentValueThreshold),
+                issueQtyThreshold: existing.issueQtyThreshold,
+                issueValueThreshold: Number(existing.issueValueThreshold),
               }
             : undefined,
           afterJson: {
@@ -82,6 +95,8 @@ export async function PATCH(request: Request) {
             currencySymbol: next.currencySymbol,
             adjustmentQtyThreshold: next.adjustmentQtyThreshold,
             adjustmentValueThreshold: Number(next.adjustmentValueThreshold),
+            issueQtyThreshold: next.issueQtyThreshold,
+            issueValueThreshold: Number(next.issueValueThreshold),
           },
         },
       });
@@ -93,6 +108,7 @@ export async function PATCH(request: Request) {
       settings: {
         ...updated,
         adjustmentValueThreshold: Number(updated.adjustmentValueThreshold),
+        issueValueThreshold: Number(updated.issueValueThreshold),
       },
     });
   } catch (error) {

@@ -1,11 +1,12 @@
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient, type ProductUnit } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { DEMO_ACCOUNTS } from "../src/lib/demo-accounts";
+import { applyStockMovements } from "../src/server/stock-engine";
 
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log("Seeding StockFlow Milestone 2 baseline...");
+  console.log("Seeding StockFlow baseline + Milestone 3 catalog...");
 
   // 1. Seed 4 independent demo accounts
   const seededUsers: Record<string, string> = {};
@@ -31,9 +32,10 @@ async function main() {
     seededUsers[account.role] = user.id;
   }
 
-  const adminId = seededUsers.ADMIN;
+  const adminId = seededUsers.ADMIN!;
+  const inventoryManagerId = seededUsers.INVENTORY_MANAGER!;
 
-  // 2. Seed global SystemSetting (OQ-05: INR ₹, 25 units, ₹10,000)
+  // 2. Seed global SystemSetting (DEC-18 + Milestone 3 issue thresholds)
   await prisma.systemSetting.upsert({
     where: { id: "GLOBAL" },
     update: {},
@@ -43,12 +45,14 @@ async function main() {
       currencySymbol: "₹",
       adjustmentQtyThreshold: 25,
       adjustmentValueThreshold: 10000.0,
+      issueQtyThreshold: 25,
+      issueValueThreshold: 10000.0,
       updatedById: adminId,
     },
   });
 
   // 3. Seed Warehouses & Bin Locations
-  const warehouses = [
+  const warehouseDefs = [
     {
       code: "WH-MAIN",
       name: "Main Central Warehouse",
@@ -78,7 +82,8 @@ async function main() {
     },
   ];
 
-  for (const wh of warehouses) {
+  const warehouseMap: Record<string, string> = {};
+  for (const wh of warehouseDefs) {
     const createdWh = await prisma.warehouse.upsert({
       where: { code: wh.code },
       update: { name: wh.name, address: wh.address, isActive: true },
@@ -89,6 +94,7 @@ async function main() {
         isActive: true,
       },
     });
+    warehouseMap[wh.code] = createdWh.id;
 
     for (const loc of wh.locations) {
       await prisma.warehouseLocation.upsert({
@@ -110,7 +116,7 @@ async function main() {
   }
 
   // 4. Seed Categories
-  const categories = [
+  const categoryDefs = [
     { code: "ELEC", name: "Electronics & Sensors", description: "Controllers, meters, and electronic spares" },
     { code: "MECH", name: "Mechanical & Fasteners", description: "Bearings, bolts, couplings, and shafts" },
     { code: "PACK", name: "Packaging Materials", description: "Cartons, strapping, labels, and tape" },
@@ -118,16 +124,18 @@ async function main() {
     { code: "CONS", name: "Consumables & Lubricants", description: "Oils, coolants, adhesives, and shop supplies" },
   ];
 
-  for (const cat of categories) {
-    await prisma.category.upsert({
+  const categoryMap: Record<string, string> = {};
+  for (const cat of categoryDefs) {
+    const createdCat = await prisma.category.upsert({
       where: { code: cat.code },
       update: { name: cat.name, description: cat.description },
       create: cat,
     });
+    categoryMap[cat.code] = createdCat.id;
   }
 
   // 5. Seed Suppliers
-  const suppliers = [
+  const supplierDefs = [
     {
       code: "SUP-APEX",
       name: "Apex Industrial Supplies Pvt. Ltd.",
@@ -157,8 +165,9 @@ async function main() {
     },
   ];
 
-  for (const sup of suppliers) {
-    await prisma.supplier.upsert({
+  const supplierMap: Record<string, string> = {};
+  for (const sup of supplierDefs) {
+    const createdSup = await prisma.supplier.upsert({
       where: { code: sup.code },
       update: {
         name: sup.name,
@@ -171,9 +180,256 @@ async function main() {
       },
       create: sup,
     });
+    supplierMap[sup.code] = createdSup.id;
   }
 
-  // 6. Seed baseline FMEA records (only if empty)
+  // 6. Seed 12 Realistic Products with Immutable OPENING_STOCK movements (only if SKU missing)
+  const productSeeds: Array<{
+    sku: string;
+    barcode: string;
+    name: string;
+    description: string;
+    categoryCode: string;
+    supplierCode: string;
+    unit: ProductUnit;
+    costPrice: number;
+    sellingPrice: number;
+    minStockLevel: number;
+    reorderQty: number;
+    openingWhCode: string;
+    openingQty: number;
+  }> = [
+    {
+      sku: "EL-PROX-101",
+      barcode: "8901001001011",
+      name: "Inductive Proximity Sensor M12 NPN",
+      description: "24V DC shielded industrial proximity switch, 4mm sensing range",
+      categoryCode: "ELEC",
+      supplierCode: "SUP-APEX",
+      unit: "PCS",
+      costPrice: 420,
+      sellingPrice: 590,
+      minStockLevel: 20,
+      reorderQty: 50,
+      openingWhCode: "WH-MAIN",
+      openingQty: 85,
+    },
+    {
+      sku: "EL-PLC-204",
+      barcode: "8901001002049",
+      name: "Compact DIN-Rail PLC Relay Module 24V",
+      description: "8-channel industrial relay module with optocoupler isolation",
+      categoryCode: "ELEC",
+      supplierCode: "SUP-APEX",
+      unit: "PCS",
+      costPrice: 1450,
+      sellingPrice: 1890,
+      minStockLevel: 10,
+      reorderQty: 25,
+      openingWhCode: "WH-MAIN",
+      openingQty: 24,
+    },
+    {
+      sku: "EL-MMTR-308",
+      barcode: "8901001003084",
+      name: "Digital Clamp Multimeter True-RMS",
+      description: "600V AC/DC clamp meter with backlight and continuity buzzer",
+      categoryCode: "ELEC",
+      supplierCode: "SUP-APEX",
+      unit: "PCS",
+      costPrice: 2200,
+      sellingPrice: 2850,
+      minStockLevel: 8,
+      reorderQty: 15,
+      openingWhCode: "WH-DISP",
+      openingQty: 12,
+    },
+    {
+      sku: "MC-BRG-6205",
+      barcode: "8902002006205",
+      name: "Deep Groove Ball Bearing 6205-2RS",
+      description: "Double rubber-sealed high-speed bearing 25x52x15mm",
+      categoryCode: "MECH",
+      supplierCode: "SUP-BHARAT",
+      unit: "PCS",
+      costPrice: 185,
+      sellingPrice: 260,
+      minStockLevel: 40,
+      reorderQty: 100,
+      openingWhCode: "WH-MAIN",
+      openingQty: 140,
+    },
+    {
+      sku: "MC-BLT-M10",
+      barcode: "8902002001019",
+      name: "SS304 Hex Flange Bolt M10x40 (Box/50)",
+      description: "Stainless steel corrosion-resistant flange bolts, pack of 50",
+      categoryCode: "MECH",
+      supplierCode: "SUP-BHARAT",
+      unit: "BOX",
+      costPrice: 640,
+      sellingPrice: 820,
+      minStockLevel: 15,
+      reorderQty: 40,
+      openingWhCode: "WH-NORTH",
+      openingQty: 32,
+    },
+    {
+      sku: "MC-CPL-042",
+      barcode: "8902002000425",
+      name: "Flexible Jaw Shaft Coupling L-095",
+      description: "Sintered iron coupling with polyurethane spider insert",
+      categoryCode: "MECH",
+      supplierCode: "SUP-BHARAT",
+      unit: "SET",
+      costPrice: 510,
+      sellingPrice: 710,
+      minStockLevel: 12,
+      reorderQty: 30,
+      openingWhCode: "WH-MAIN",
+      openingQty: 9, // intentionally below minStockLevel for low-stock visibility
+    },
+    {
+      sku: "PK-CTN-5PLY",
+      barcode: "8903003005011",
+      name: "5-Ply Corrugated Shipping Carton 18x14x12",
+      description: "Heavy-duty kraft shipping box for industrial parts",
+      categoryCode: "PACK",
+      supplierCode: "SUP-NOVA",
+      unit: "PCS",
+      costPrice: 48,
+      sellingPrice: 72,
+      minStockLevel: 100,
+      reorderQty: 300,
+      openingWhCode: "WH-NORTH",
+      openingQty: 260,
+    },
+    {
+      sku: "PK-STR-12MM",
+      barcode: "8903003001204",
+      name: "PP Box Strapping Roll 12mm x 2000m",
+      description: "Semi-automatic virgin polypropylene pallet strapping coil",
+      categoryCode: "PACK",
+      supplierCode: "SUP-NOVA",
+      unit: "PCS",
+      costPrice: 780,
+      sellingPrice: 990,
+      minStockLevel: 10,
+      reorderQty: 20,
+      openingWhCode: "WH-NORTH",
+      openingQty: 18,
+    },
+    {
+      sku: "SF-HLM-001",
+      barcode: "8904004000018",
+      name: "ABS Ratchet Safety Helmet Yellow",
+      description: "IS 2925 certified ventilated industrial safety hard hat",
+      categoryCode: "SAFE",
+      supplierCode: "SUP-NOVA",
+      unit: "PCS",
+      costPrice: 290,
+      sellingPrice: 410,
+      minStockLevel: 25,
+      reorderQty: 60,
+      openingWhCode: "WH-DISP",
+      openingQty: 45,
+    },
+    {
+      sku: "SF-GLV-NIT",
+      barcode: "8904004000223",
+      name: "Cut-Resistant Nitrile Coated Gloves (Pair)",
+      description: "EN388 Level 5 grip gloves for metal & warehouse handling",
+      categoryCode: "SAFE",
+      supplierCode: "SUP-NOVA",
+      unit: "PCS",
+      costPrice: 135,
+      sellingPrice: 195,
+      minStockLevel: 50,
+      reorderQty: 120,
+      openingWhCode: "WH-DISP",
+      openingQty: 30, // intentionally below minStockLevel
+    },
+    {
+      sku: "CN-LUB-46",
+      barcode: "8905005000466",
+      name: "Hydraulic Anti-Wear Oil ISO VG 46 (20L)",
+      description: "High-viscosity-index hydraulic fluid 20-liter drum",
+      categoryCode: "CONS",
+      supplierCode: "SUP-BHARAT",
+      unit: "LTR",
+      costPrice: 210,
+      sellingPrice: 280,
+      minStockLevel: 40,
+      reorderQty: 100,
+      openingWhCode: "WH-MAIN",
+      openingQty: 100,
+    },
+    {
+      sku: "CN-CLN-500",
+      barcode: "8905005005003",
+      name: "Electrical Contact Cleaner Spray 500ml",
+      description: "Fast-drying residue-free precision electronics cleaner",
+      categoryCode: "CONS",
+      supplierCode: "SUP-APEX",
+      unit: "PCS",
+      costPrice: 245,
+      sellingPrice: 340,
+      minStockLevel: 20,
+      reorderQty: 50,
+      openingWhCode: "WH-MAIN",
+      openingQty: 55,
+    },
+  ];
+
+  for (const item of productSeeds) {
+    const existing = await prisma.product.findUnique({
+      where: { sku: item.sku },
+      select: { id: true },
+    });
+    if (existing) {
+      continue;
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const product = await tx.product.create({
+        data: {
+          sku: item.sku,
+          barcode: item.barcode,
+          name: item.name,
+          description: item.description,
+          categoryId: categoryMap[item.categoryCode]!,
+          preferredSupplierId: supplierMap[item.supplierCode]!,
+          unit: item.unit,
+          costPrice: item.costPrice,
+          weightedAvgCost: item.costPrice,
+          sellingPrice: item.sellingPrice,
+          minStockLevel: item.minStockLevel,
+          reorderQty: item.reorderQty,
+          status: "ACTIVE",
+          createdById: inventoryManagerId,
+        },
+      });
+
+      if (item.openingQty > 0) {
+        await applyStockMovements(tx, [
+          {
+            productId: product.id,
+            warehouseId: warehouseMap[item.openingWhCode]!,
+            type: "OPENING_STOCK",
+            quantityDelta: item.openingQty,
+            unitCost: item.costPrice,
+            referenceDocType: "PRODUCT_INIT",
+            referenceDocId: product.id,
+            referenceCode: `INIT-${product.sku}`,
+            reason: "Initial catalog seed opening balance",
+            performedById: inventoryManagerId,
+          },
+        ]);
+      }
+    });
+  }
+
+  // 7. Seed baseline FMEA records (only if empty)
   const existingFmeaCount = await prisma.fmeaItem.count();
   if (existingFmeaCount === 0) {
     await prisma.fmeaItem.createMany({
@@ -187,7 +443,7 @@ async function main() {
           occurrence: 4,
           detection: 5,
           rpn: 180,
-          pokaYokeControl: "SELECT ... FOR UPDATE row lock inside Prisma $transaction + DB CHECK >= 0",
+          pokaYokeControl: "ON CONFLICT DO NOTHING + SELECT ... FOR UPDATE row lock inside Prisma $transaction + DB CHECK >= 0",
           mitigationAction: "Enforce serialized atomic stock engine and concurrent integration tests",
           ownerRole: "INVENTORY_MANAGER",
         },
@@ -219,8 +475,8 @@ async function main() {
         },
         {
           processStep: "Approval & RBAC Governance",
-          failureMode: "Requester approves own Purchase Order or Stock Adjustment",
-          potentialEffect: "Unauthorized write-offs or procurement fraud",
+          failureMode: "Requester approves own Purchase Order, Large Issue, or Stock Adjustment",
+          potentialEffect: "Unauthorized write-offs, unapproved bulk stock depletion, or procurement fraud",
           potentialCause: "Missing server-side segregation-of-duties validation",
           severity: 9,
           occurrence: 3,

@@ -101,6 +101,12 @@ enum ApprovalStatus {
   REJECTED
 }
 
+enum MaterialIssueStatus {
+  PENDING_APPROVAL
+  COMPLETED
+  REJECTED
+}
+
 enum TransferStatus {
   REQUESTED
   APPROVED
@@ -164,7 +170,8 @@ model User {
   approvedPOs            PurchaseOrder[]        @relation("POApprover")
   receivedGRNs           GoodsReceipt[]         @relation("GRNReceiver")
   verifiedGRNs           GoodsReceipt[]         @relation("GRNVerifier")
-  issuedMaterials        MaterialIssue[]
+  issuedMaterials        MaterialIssue[]        @relation("IssueCreator")
+  approvedIssues         MaterialIssue[]        @relation("IssueApprover")
   returnedMaterials      MaterialReturn[]
   requestedAdjustments   StockAdjustment[]      @relation("AdjRequester")
   approvedAdjustments    StockAdjustment[]      @relation("AdjApprover")
@@ -188,6 +195,8 @@ model SystemSetting {
   currencySymbol           String   @default("₹")
   adjustmentQtyThreshold   Int      @default(25)
   adjustmentValueThreshold Decimal  @default(10000.00) @db.Decimal(12, 2)
+  issueQtyThreshold        Int      @default(25)
+  issueValueThreshold      Decimal  @default(10000.00) @db.Decimal(12, 2)
   updatedById              String?
   updatedAt                DateTime @updatedAt
 
@@ -490,22 +499,31 @@ model GoodsReceiptItem {
 }
 
 model MaterialIssue {
-  id                  String   @id @default(uuid())
-  issueNumber         String   @unique
+  id                  String              @id @default(uuid())
+  issueNumber         String              @unique
   warehouseId         String
   recipientDepartment String
   recipientName       String?
-  idempotencyKey      String   @unique
+  idempotencyKey      String              @unique
+  status              MaterialIssueStatus @default(COMPLETED)
+  requiresApproval    Boolean             @default(false)
+  totalQty            Int                 @default(0)
+  totalEstimatedValue Decimal             @default(0) @db.Decimal(14, 2)
   issuedById          String
+  approvedById        String?
+  approvedAt          DateTime?
+  rejectionReason     String?
   notes               String?
-  issuedAt            DateTime @default(now())
+  issuedAt            DateTime            @default(now())
 
-  warehouse Warehouse           @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
-  issuedBy  User                @relation(fields: [issuedById], references: [id], onDelete: Restrict)
-  items     MaterialIssueItem[]
-  returns   MaterialReturn[]
+  warehouse  Warehouse           @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  issuedBy   User                @relation("IssueCreator", fields: [issuedById], references: [id], onDelete: Restrict)
+  approvedBy User?               @relation("IssueApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  items      MaterialIssueItem[]
+  returns    MaterialReturn[]
 
   @@index([warehouseId, issuedAt(sort: Desc)])
+  @@index([status, issuedAt(sort: Desc)])
 }
 
 model MaterialIssueItem {
@@ -558,6 +576,7 @@ model StockAdjustment {
   quantity              Int
   estimatedValue        Decimal        @db.Decimal(12, 2)
   requiresAdminApproval Boolean        @default(false)
+  idempotencyKey        String         @unique
   reason                String
   status                ApprovalStatus @default(PENDING)
   requestedById         String
@@ -579,6 +598,7 @@ model StockTransfer {
   transferNumber         String         @unique
   sourceWarehouseId      String
   destinationWarehouseId String
+  idempotencyKey         String?        @unique
   status                 TransferStatus @default(REQUESTED)
   notes                  String?
   requestedById          String

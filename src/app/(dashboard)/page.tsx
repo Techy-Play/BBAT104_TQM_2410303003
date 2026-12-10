@@ -1,31 +1,64 @@
-import { ArrowRight, Building2, CheckCircle2, Database, Layers, ShieldCheck, Users } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, Building2, CheckCircle2, Layers, Package, ShieldCheck, Truck } from "lucide-react";
 import Link from "next/link";
-import { requireAuth } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { AuthError, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ROLE_META, ROLE_PERMISSIONS } from "@/lib/rbac";
 
 export const dynamic = "force-dynamic";
 
 export default async function WorkspaceOverviewPage() {
-  const actor = await requireAuth();
+  let actor;
+  try {
+    actor = await requireAuth();
+  } catch (error) {
+    if (error instanceof AuthError) redirect("/login");
+    throw error;
+  }
 
-  const [userCount, warehouseCount, categoryCount, supplierCount, settings] =
+  const [productCount, warehouseCount, supplierCount, settings, productRows] =
     await Promise.all([
-      prisma.user.count({ where: { isActive: true } }),
+      prisma.product.count({ where: { status: "ACTIVE" } }),
       prisma.warehouse.count({ where: { isActive: true } }),
-      prisma.category.count(),
       prisma.supplier.count({ where: { status: "ACTIVE" } }),
       prisma.systemSetting.findUnique({ where: { id: "GLOBAL" } }),
+      prisma.product.findMany({
+        where: { status: "ACTIVE" },
+        select: {
+          minStockLevel: true,
+          weightedAvgCost: true,
+          stockBalances: { select: { quantityOnHand: true } },
+        },
+      }),
     ]);
 
+  let totalValuation = 0;
+  let lowStockCount = 0;
+  for (const p of productRows) {
+    const qty = p.stockBalances.reduce((s, b) => s + b.quantityOnHand, 0);
+    totalValuation += qty * Number(p.weightedAvgCost);
+    if (qty <= p.minStockLevel) {
+      lowStockCount += 1;
+    }
+  }
+
+  const sym = settings?.currencySymbol ?? "₹";
   const roleMeta = ROLE_META[actor.role];
   const permissions = Array.from(ROLE_PERMISSIONS[actor.role]);
 
   const statCards = [
-    { label: "Active System Users", value: userCount, icon: Users },
-    { label: "Active Warehouses", value: warehouseCount, icon: Building2 },
-    { label: "Product Categories", value: categoryCount, icon: Layers },
-    { label: "Active Suppliers", value: supplierCount, icon: Database },
+    { label: "Active Products", value: String(productCount), icon: Package },
+    {
+      label: "On-Hand Stock Valuation",
+      value: `${sym}${totalValuation.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`,
+      icon: Layers,
+    },
+    { label: "Low-Stock Alerts", value: String(lowStockCount), icon: Building2 },
+    {
+      label: `Active Suppliers (${warehouseCount} WH)`,
+      value: String(supplierCount),
+      icon: Truck,
+    },
   ];
 
   return (
@@ -49,16 +82,32 @@ export default async function WorkspaceOverviewPage() {
           </p>
         </div>
 
-        {actor.role === "ADMIN" && (
+        <div className="flex flex-wrap gap-2">
           <Link
-            href="/admin"
-            className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            href="/products"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
           >
-            <ShieldCheck className="h-4 w-4" />
-            <span>Open Admin &amp; RBAC Console</span>
-            <ArrowRight className="h-4 w-4" />
+            <Package className="h-3.5 w-3.5" />
+            <span>Products</span>
           </Link>
-        )}
+          <Link
+            href="/inventory"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+          >
+            <ArrowLeftRight className="h-3.5 w-3.5" />
+            <span>Inventory Ops</span>
+          </Link>
+          {actor.role === "ADMIN" && (
+            <Link
+              href="/admin"
+              className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>Admin Console</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          )}
+        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

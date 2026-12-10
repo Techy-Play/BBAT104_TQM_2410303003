@@ -18,7 +18,8 @@
 | Approve Purchase Order (not own PO) | ✅ | ❌ | ❌ | ❌ |
 | Record Physical Goods Receipt (GRN) | ✅ | ❌ (View) | ❌ (View) | ✅ |
 | Verify GRN Discrepancy (Damaged / Rejected / Excess, not own GRN) | ✅ | ✅ | ❌ | ❌ |
-| Material Issue & Material Return | ✅ | ✅ | ❌ | ✅ |
+| Material Issue (normal) & Material Return | ✅ | ✅ | ❌ | ✅ |
+| Approve Large Material Issue (above threshold, not own issue) | ✅ | ✅ | ❌ | ❌ |
 | Submit Stock Adjustment / Damage / Loss Request | ✅ | ✅ | ❌ | ✅ |
 | Approve Normal Stock Adjustment (below threshold, not own) | ✅ | ✅ | ❌ | ❌ |
 | Approve High-Value/Qty Adjustment (above threshold, not own) | ✅ | ❌ | ❌ | ❌ |
@@ -76,17 +77,17 @@ flowchart LR
 
 ## 4. Workflow 3: Material Issue & Material Return
 
-### Material Issue
-1. `STOREKEEPER` (or `INVENTORY_MANAGER`/`ADMIN`) selects warehouse, recipient department, and items (`qty > 0`).
-2. Inside `prisma.$transaction`:
-   - Check `idempotencyKey` uniqueness.
-   - Sort `(warehouseId, productId)` and lock `StockBalance` via `SELECT ... FOR UPDATE`.
-   - Verify `quantityOnHand >= issuedQty` for every line item; if any fails, rollback entire transaction (`409 Conflict`).
-   - Decrement `StockBalance.quantityOnHand -= issuedQty`.
-   - Create `MaterialIssue` + `MaterialIssueItem` + `StockMovement(ISSUE_OUT, delta = -issuedQty, previousStock, resultingStock)`.
+### Material Issue (Threshold-Governed)
+1. `STOREKEEPER` (or `INVENTORY_MANAGER`/`ADMIN`) selects an active warehouse, recipient department, and **active** products (`qty > 0`, `product.status === ACTIVE`). Inactive products and inactive warehouses are rejected (`400/409`).
+2. Server checks `idempotencyKey` uniqueness, computes `totalQty` and `totalEstimatedValue` using `product.weightedAvgCost`, and compares against `SystemSetting` (`issueQtyThreshold`, `issueValueThreshold`):
+   - **Below/Equal Threshold (`requiresApproval = false`)**: Inside `prisma.$transaction`, sort `(warehouseId, productId)`, create missing `StockBalance` rows via `INSERT ... ON CONFLICT DO NOTHING`, acquire parameterized `SELECT ... FOR UPDATE` locks, verify `quantityOnHand >= issuedQty` for every line item, deduct `StockBalance`, and create `MaterialIssue(status = COMPLETED)` + `MaterialIssueItem` + `StockMovement(ISSUE_OUT)`. Any line failure rolls back the entire transaction.
+   - **Above Threshold (`requiresApproval = true`)**: Create `MaterialIssue(status = PENDING_APPROVAL)` without modifying `StockBalance` or creating `StockMovement`.
+3. **Large Issue Approval (`POST /api/inventory/issues/[id]/resolve`)**:
+   - `INVENTORY_MANAGER` or `ADMIN` (not the creator — universal `assertNotSelfApproval`) approves or rejects.
+   - On approval, execute inside `prisma.$transaction`: verify products remain `ACTIVE`, lock `StockBalance`, verify `quantityOnHand >= issuedQty`, deduct stock, write `StockMovement(ISSUE_OUT, performedById = issue.issuedById, approvedById = actor.id)`, and mark `COMPLETED`.
 
 ### Material Return
-1. User selects an existing `MaterialIssue` (unlinked returns are **rejected**).
+1. User selects an existing **`COMPLETED`** `MaterialIssue` (unlinked returns and returns against `PENDING_APPROVAL`/`REJECTED` issues are **rejected**).
 2. System verifies for each line: `returnQty > 0` and `issueItem.returnedQty + returnQty <= issueItem.issuedQty`.
 3. Inside `prisma.$transaction`:
    - Lock `StockBalance(productId, issue.warehouseId)` and `MaterialIssueItem`.

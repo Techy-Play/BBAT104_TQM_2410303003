@@ -78,7 +78,9 @@ flowchart TB
   - `StockBalance` holds `(productId, warehouseId)` -> `quantityOnHand` (`>= 0`).
   - `StockMovement` is an **append-only immutable ledger** recording every delta, `previousStock`, `resultingStock`, `unitCost`, `referenceDocType`, `referenceDocId`, `performedById`, `approvedById`, and `createdAt`.
 - **Concurrency & Deadlock Prevention**:
-  - Multi-item operations sort `(warehouseId, productId)` pairs lexicographically before acquiring row locks via `SELECT ... FOR UPDATE` on `StockBalance` inside `prisma.$transaction`.
+  - Multi-item operations sort `(warehouseId, productId)` pairs lexicographically, ensure missing `StockBalance` rows exist atomically via parameterized `INSERT ... ON CONFLICT DO NOTHING`, and then acquire row locks via parameterized `SELECT ... FOR UPDATE` inside `prisma.$transaction`.
+  - Every `StockBalance` update and `StockMovement` insertion execute inside the same database transaction; any validation or stock-availability failure rolls back the entire transaction cleanly.
+  - Idempotency keys (`@unique`) on `GoodsReceipt`, `MaterialIssue`, `MaterialReturn`, and `StockAdjustment` prevent duplicate stock movements on retried or concurrent requests.
   - If two concurrent requests attempt to issue overlapping stock (e.g., 15 and 10 when only 20 exist), the second waits on the row lock, re-reads `quantityOnHand = 5`, and fails cleanly with `409 Conflict: Insufficient stock`.
 - **Global Weighted Average Cost (WAC) Update Formula** (per product across all warehouses on confirmed GRN):
   $$\text{New WAC} = \frac{(\text{Existing Total On-Hand Qty} \times \text{Current WAC}) + (\text{Accepted Qty} \times \text{PO Unit Cost})}{\text{Existing Total On-Hand Qty} + \text{Accepted Qty}}$$
