@@ -1,7 +1,8 @@
 import { ShieldAlert } from "lucide-react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { AdminConsole } from "@/components/admin-console";
-import { ForbiddenError, requireAuth } from "@/lib/auth";
+import { AuthError, ForbiddenError, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 
@@ -14,6 +15,9 @@ export default async function AdminPage() {
       resource: "PAGE /admin",
     });
   } catch (error) {
+    if (error instanceof AuthError) {
+      redirect("/login");
+    }
     if (error instanceof ForbiddenError) {
       return (
         <div className="mx-auto max-w-xl rounded-xl border border-rose-200 bg-white p-8 text-center dark:border-rose-900 dark:bg-slate-900">
