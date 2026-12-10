@@ -144,8 +144,19 @@ flowchart LR
 
 ---
 
-## 9. Workflow 8: TQM & Quality Hub Integration
+## 9. Workflow 8: Operational Reporting & Secure Exports (`/reports`, `DEC-21`)
 
-- **FMEA & RPN**: Pre-seeded with real inventory/search risks (e.g., concurrent oversell, duplicate GRN, unindexed query latency, self-approval) mapped to live Poka-Yoke controls.
-- **Defect Checksheet → Pareto → Fishbone**: Automated & manual defects (e.g., GRN damage/shortage, transit loss, validation rejections, slow query alerts) flow into `DefectLog`, driving real-time 80/20 Pareto charts and Ishikawa 4M breakdowns.
-- **PDCA & KPIs**: Baseline vs. post-optimization Q13 search metrics and stock accuracy KPIs feed directly into `PdcaAction` evidence logs.
+1. All authenticated roles with `REPORTS_VIEW` can filter and preview the 6 live operational reports (`stock`, `valuation`, `movements`, `low_stock`, `purchases`, `user_activity`) with `dbMs`, `apiMs`, and `clientMs` timings.
+2. When `format=csv | xlsx | pdf` is requested at `GET /api/reports`:
+   - Server enforces `requireAuth(PERMISSIONS.REPORTS_EXPORT)` (`ADMIN`, `INVENTORY_MANAGER`, `PURCHASE_MANAGER` allowed; `STOREKEEPER` rejected with `HTTP 403` and `AuditLog(AUTH_DENIED)`).
+   - `sanitizeSpreadsheetCell()` prefixes potentially dangerous formula prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`) with `'` on CSV & XLSX exports while preserving legitimate numeric types.
+   - Server records `AuditLog(REPORT_EXPORTED)` with report type, format, and row count.
+
+---
+
+## 10. Workflow 9: In-App TQM & Quality Hub (`/tqm`, `DEC-22`)
+
+- **HOQ & Live KPI Strip**: Displays live reconciliation accuracy (`runStockReconciliation()`), 25K indexed vs. unindexed benchmark averages, GRN acceptance rates, open defect counts, and RBAC `AUTH_DENIED` blocks.
+- **Interactive FMEA & RPN Calculator**: `ADMIN` and `INVENTORY_MANAGER` update `severity`, `occurrence`, and `detection` (`1..10`), server recomputes `RPN = S × O × D`, persists to `FmeaItem`, and writes `AuditLog(FMEA_UPDATED)`.
+- **Defect Checksheet → Pareto → 4M Fishbone**: Live `DefectLog` entries (from GRN damaged/rejected items, transfer `TRANSIT_LOSS`, or manual `POST /api/tqm/defects`) drive Pareto 80/20 cumulative calculations and 4M Fishbone branches (`PEOPLE`, `PROCESS`, `SOFTWARE_CODE`, `INFRASTRUCTURE`). Clean empty states display when zero defects exist.
+- **PDCA Improvement Cycles**: Tracks genuine `PLAN -> DO -> CHECK -> ACT -> COMPLETED` interventions linked optionally to `DefectLog` entries and measured before/after metrics.

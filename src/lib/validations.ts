@@ -331,3 +331,67 @@ export const runBenchmarkSchema = z.object({
 export const benchmarkClientTimingSchema = z.object({
   clientMs: z.coerce.number().nonnegative().max(120000),
 });
+
+export const REPORT_TYPES = [
+  "stock",
+  "valuation",
+  "movements",
+  "low_stock",
+  "purchases",
+  "user_activity",
+] as const;
+
+export const REPORT_FORMATS = ["json", "csv", "xlsx", "pdf"] as const;
+
+export const reportQuerySchema = z.object({
+  type: z.enum(REPORT_TYPES).default("stock"),
+  format: z.enum(REPORT_FORMATS).default("json"),
+  warehouseId: z.string().uuid().optional().or(z.literal("")),
+  categoryId: z.string().uuid().optional().or(z.literal("")),
+  supplierId: z.string().uuid().optional().or(z.literal("")),
+  dateFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")),
+  dateTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")),
+  q: z.string().trim().max(80).optional().or(z.literal("")),
+});
+
+export const updateFmeaSchema = z.object({
+  severity: z.coerce.number().int().min(1, "Severity must be 1–10.").max(10),
+  occurrence: z.coerce.number().int().min(1, "Occurrence must be 1–10.").max(10),
+  detection: z.coerce.number().int().min(1, "Detection must be 1–10.").max(10),
+  pokaYokeControl: z.string().trim().min(5).max(400),
+  mitigationAction: z.string().trim().min(5).max(400),
+  ownerRole: z.enum(["ADMIN", "INVENTORY_MANAGER", "PURCHASE_MANAGER", "STOREKEEPER"]),
+});
+
+export const createDefectSchema = z.object({
+  module: z.string().trim().min(2, "Module is required.").max(60),
+  title: z.string().trim().min(4, "Defect title is required.").max(140),
+  description: z.string().trim().min(6, "Description is required.").max(600),
+  rootCauseCategory: z.enum(["PEOPLE", "PROCESS", "SOFTWARE_CODE", "INFRASTRUCTURE"]),
+  severity: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]),
+  fmeaItemId: z.string().uuid().optional().or(z.literal("")),
+});
+
+export const updateDefectStatusSchema = z.object({
+  status: z.enum(["OPEN", "IN_PROGRESS", "RESOLVED"]),
+});
+
+export const createPdcaSchema = z.object({
+  cycleName: z.string().trim().min(4, "Cycle name is required.").max(140),
+  planText: z.string().trim().min(5, "Plan step is required.").max(500),
+  doText: z.string().trim().max(500).optional().default(""),
+  checkText: z.string().trim().max(500).optional().default(""),
+  actText: z.string().trim().max(500).optional().default(""),
+  baselineMetric: z.string().trim().min(2, "Baseline metric is required.").max(140),
+  targetMetric: z.string().trim().min(2, "Target metric is required.").max(140),
+  measuredMetric: z.string().trim().max(140).optional().default("Pending measurement"),
+  defectLogId: z.string().uuid().optional().or(z.literal("")),
+});
+
+export const updatePdcaSchema = z.object({
+  status: z.enum(["PLAN", "DO", "CHECK", "ACT", "COMPLETED"]).optional(),
+  doText: z.string().trim().max(500).optional(),
+  checkText: z.string().trim().max(500).optional(),
+  actText: z.string().trim().max(500).optional(),
+  measuredMetric: z.string().trim().max(140).optional(),
+});

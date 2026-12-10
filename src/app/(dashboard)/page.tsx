@@ -1,10 +1,12 @@
-import { ArrowLeftRight, ArrowRight, Building2, CheckCircle2, Gauge, Layers, Package, PackageCheck, ShieldCheck, ShoppingCart, Truck } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, Building2, CheckCircle2, FileBarChart2, Gauge, Layers, Package, PackageCheck, ShieldCheck, ShoppingCart, Sparkles, Truck } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { DashboardAnalytics } from "@/components/dashboard-analytics";
 import { DashboardQuickSearchCard } from "@/components/dashboard-quick-search-card";
 import { AuthError, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ROLE_META, ROLE_PERMISSIONS } from "@/lib/rbac";
+import { getDashboardAnalytics } from "@/server/analytics";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +19,7 @@ export default async function WorkspaceOverviewPage() {
     throw error;
   }
 
-  const [productCount, pendingPoCount, dispatTransferItems, settings, productRows] =
+  const [productCount, pendingPoCount, dispatTransferItems, settings, productRows, analytics] =
     await Promise.all([
       prisma.product.count({ where: { status: "ACTIVE" } }),
       prisma.purchaseOrder.count({
@@ -41,6 +43,7 @@ export default async function WorkspaceOverviewPage() {
           stockBalances: { select: { quantityOnHand: true } },
         },
       }),
+      getDashboardAnalytics(),
     ]);
 
   let totalValuation = 0;
@@ -139,6 +142,20 @@ export default async function WorkspaceOverviewPage() {
             <Gauge className="h-3.5 w-3.5" />
             <span>Q13 Benchmarks</span>
           </Link>
+          <Link
+            href="/reports"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+          >
+            <FileBarChart2 className="h-3.5 w-3.5" />
+            <span>Reports</span>
+          </Link>
+          <Link
+            href="/tqm"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>TQM Hub</span>
+          </Link>
           {actor.role === "ADMIN" && (
             <Link
               href="/admin"
@@ -173,6 +190,8 @@ export default async function WorkspaceOverviewPage() {
           );
         })}
       </div>
+
+      <DashboardAnalytics analytics={analytics} currencySymbol={sym} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">

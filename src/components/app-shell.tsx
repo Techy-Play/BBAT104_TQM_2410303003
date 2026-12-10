@@ -7,6 +7,7 @@ import {
   Building2,
   ChevronLeft,
   ChevronRight,
+  FileBarChart2,
   Gauge,
   LayoutDashboard,
   LogOut,
@@ -15,6 +16,7 @@ import {
   PackageCheck,
   ShieldCheck,
   ShoppingCart,
+  Sparkles,
   Sun,
   Truck,
 } from "lucide-react";
@@ -98,16 +100,24 @@ export function AppShell({ user, children }: AppShellProps) {
       visible: true,
     },
     {
+      label: "Reports & Exports",
+      href: "/reports",
+      icon: FileBarChart2,
+      visible: true,
+    },
+    {
+      label: "TQM & Quality Hub",
+      href: "/tqm",
+      icon: Sparkles,
+      visible: true,
+    },
+    {
       label: "Admin & RBAC",
       href: "/admin",
       icon: ShieldCheck,
       visible: user.role === "ADMIN",
     },
   ].filter((item) => item.visible);
-
-  const plannedMilestones = [
-    { label: "Reports & TQM Hub", milestone: "Milestone 6" },
-  ];
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
@@ -172,27 +182,6 @@ export function AppShell({ user, children }: AppShellProps) {
               </Link>
             );
           })}
-
-          {!collapsed && (
-            <div className="pt-4">
-              <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Scheduled Rollout
-              </p>
-              <div className="space-y-1 px-2">
-                {plannedMilestones.map((item) => (
-                  <div
-                    key={item.label}
-                    className="flex items-center justify-between rounded-md border border-dashed border-slate-200 px-2 py-1.5 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400"
-                  >
-                    <span className="truncate">{item.label}</span>
-                    <span className="ml-2 shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                      {item.milestone}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
         </nav>
 
         <div className="border-t border-slate-200 p-3 dark:border-slate-800">

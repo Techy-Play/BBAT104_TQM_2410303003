@@ -106,13 +106,17 @@ flowchart TB
   - Shared `LoadingButton` disabling duplicate submissions with inline spinner and loading label across auth, catalog, suppliers, procurement, GRN, inventory, transfers, benchmarks, and admin forms.
   - `TableSkeleton`, `InlineErrorState` (with retry button), `EmptyState`, toast feedback, and `@media (prefers-reduced-motion: reduce)` CSS support.
 
-### 2.5 Reporting, Exports & TQM Hub (`src/server/reports/`, `src/server/tqm/`)
-- **Exports**: Server/streamed CSV (`text/csv`), Excel (`.xlsx` via `exceljs`), and PDF (`.pdf` via `jspdf` + `jspdf-autotable`) synchronized with active UI filters.
-- **In-App TQM Hub**:
-  - **House of Quality (HOQ)**: Maps VOC requirements to CTQ engineering metrics.
-  - **FMEA & RPN Calculator**: Interactive table (`Severity × Occurrence × Detection = RPN`) linked to Poka-Yoke controls and `DefectLog`.
-  - **Defect Checksheet, Pareto (80/20) & Fishbone**: Live defect aggregation by module and 4M/Ishikawa root-cause category (`People`, `Process`, `Software Code`, `Infrastructure`).
-  - **PDCA Tracker & KPI Monitor**: Tracks baseline vs. post-improvement KPIs (search latency, stock accuracy, defect counts, PR/PO turnaround).
+### 2.5 Analytics, Reporting, Exports & TQM Hub (`src/server/analytics.ts`, `src/server/reports.ts`, `src/server/tqm.ts`)
+- **Live Dashboard Analytics (`src/server/analytics.ts`, `src/components/dashboard-analytics.tsx`)**: Recharts movement trend (`Inbound` vs. `Outbound` units from `StockMovement`), Category Valuation (`Global WAC`), 30-day inventory turnover, fast/slow-moving SKU rankings (`ISSUE_OUT`), low-stock watchlist, and recent immutable movements — strictly from PostgreSQL with `EmptyState` fallbacks.
+- **Operational Reports & Exports (`src/server/reports.ts`, `src/lib/export-utils.ts`, `/api/reports`, `/reports`)**:
+  - 6 live reports (`stock`, `valuation`, `movements`, `low_stock`, `purchases`, `user_activity`) with Zod filter validation and `dbMs`/`apiMs`/`clientMs` timing telemetry.
+  - Streams RFC-4180 CSV (with UTF-8 BOM), styled Excel `.xlsx` (`exceljs`), and landscape PDF (`jspdf` + `jspdf-autotable`), sanitizing all cells against spreadsheet formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`).
+  - **RBAC (`DEC-21`)**: `STOREKEEPER` has `REPORTS_VIEW` only and receives HTTP `403` (`AUTH_DENIED`) on CSV/XLSX/PDF exports; `ADMIN`, `INVENTORY_MANAGER`, and `PURCHASE_MANAGER` hold `REPORTS_EXPORT`.
+- **In-App TQM Hub (`src/server/tqm.ts`, `/api/tqm/*`, `/tqm`)**:
+  - **House of Quality (HOQ)**: Maps VOC needs (`VOC-01..05`) to CTQ targets and implemented software Poka-Yoke controls.
+  - **FMEA & RPN Calculator**: Interactive `Severity × Occurrence × Detection = RPN` (`1..10` server-validated) linked to Poka-Yoke controls and `DefectLog`.
+  - **Defect Checksheet, Pareto (80/20) & 4M Fishbone**: Computed strictly from actual `DefectLog` records (auto-logged by GRN/Transfer discrepancies or authorized `TQM_WRITE` submissions) with zero fabricated seed defects (`DEC-22`).
+  - **PDCA Tracker & Live KPI Monitor**: Tracks real `PLAN -> DO -> CHECK -> ACT -> COMPLETED` cycles alongside live `runStockReconciliation()`, 25K indexed vs. unindexed benchmarks, GRN acceptance rates, and RBAC `AUTH_DENIED` blocks.
 
 ---
 
