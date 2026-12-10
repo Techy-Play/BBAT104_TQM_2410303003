@@ -85,7 +85,21 @@ export default async function ReceivingPage() {
     warehouse: g.warehouse,
     receivedBy: g.receivedBy,
     verifiedBy: g.verifiedBy,
-    items: g.items,
+    items: g.items.map((it) => ({
+      id: it.id,
+      orderedQtySnapshot: it.orderedQtySnapshot,
+      receivedQty: it.receivedQty,
+      acceptedQty: it.acceptedQty,
+      damagedQty: it.damagedQty,
+      rejectedQty: it.rejectedQty,
+      excessQty: it.excessQty,
+      discrepancyStatus: it.discrepancyStatus,
+      excessDecision: it.excessDecision,
+      defectDecision: it.defectDecision,
+      discrepancyNotes: it.discrepancyNotes,
+      batchNumber: it.batchNumber,
+      product: it.product,
+    })),
   }));
 
   return (
