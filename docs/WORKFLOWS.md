@@ -1,0 +1,145 @@
+# Business Workflows & Role Matrix — StockFlow
+
+**Project**: StockFlow – Intelligent Inventory & Operations Management System  
+**Last Updated**: 2026-12-10
+
+---
+
+## 1. Role-Based Access Control (RBAC) Matrix
+
+| Capability / Action | `ADMIN` | `INVENTORY_MANAGER` | `PURCHASE_MANAGER` | `STOREKEEPER` |
+| :--- | :---: | :---: | :---: | :---: |
+| User Management, Roles, Threshold Settings, Audit Logs | ✅ | ❌ | ❌ | ❌ |
+| Create / Edit Products (Master Data, no direct stock edit) | ✅ | ✅ | ❌ (View) | ❌ (View) |
+| Manage Suppliers | ✅ | ❌ (View) | ✅ | ❌ (View) |
+| Create Purchase Request (PR) | ✅ | ✅ | ✅ | ✅ |
+| Approve Purchase Request (not own request) | ✅ | ❌ | ✅ | ❌ |
+| Prepare Purchase Order (PO) | ✅ | ❌ (View) | ✅ | ❌ (View) |
+| Approve Purchase Order (not own PO) | ✅ | ❌ | ❌ | ❌ |
+| Record Physical Goods Receipt (GRN) | ✅ | ❌ (View) | ❌ (View) | ✅ |
+| Verify GRN Discrepancy (Damaged / Rejected / Excess) | ✅ | ✅ | ❌ | ❌ |
+| Material Issue & Material Return | ✅ | ✅ | ❌ | ✅ |
+| Submit Stock Adjustment / Damage / Loss Request | ✅ | ✅ | ❌ | ✅ |
+| Approve Normal Stock Adjustment (below threshold, not own) | ✅ | ✅ | ❌ | ❌ |
+| Approve High-Value/Qty Adjustment (above threshold, not own) | ✅ | ❌ | ❌ | ❌ |
+| Request Warehouse Transfer | ✅ | ✅ | ❌ | ✅ |
+| Approve Warehouse Transfer (not own request) | ✅ | ✅ | ❌ | ❌ |
+| Dispatch / Receive Warehouse Transfer | ✅ | ❌ (View) | ❌ | ✅ |
+| Stock Reconciliation Run | ✅ | ✅ | ❌ (View) | ❌ (View) |
+| Q13 Search, Quick Search & Benchmarking | ✅ | ✅ | ✅ | ✅ |
+| Operational Reports & CSV/XLSX/PDF Exports | ✅ | ✅ | ✅ (Purchase/Stock) | ✅ (Limited) |
+| TQM & Quality Hub (FMEA, Defects, PDCA, KPI) | ✅ | ✅ | ✅ (Read/Defect) | ✅ (Read/Defect) |
+
+---
+
+## 2. Workflow 1: Product Creation & Opening Stock Initialization
+
+1. **Trigger**: `ADMIN` or `INVENTORY_MANAGER` submits New Product form.
+2. **Poka-Yoke Validations**:
+   - Unique `SKU` and unique optional `barcode` verified pre-insert and via DB unique constraints.
+   - `sellingPrice >= 0`, `costPrice >= 0`, `minStockLevel >= 0`.
+   - Optional opening stock requires a valid `warehouseId` and `openingQty > 0`.
+3. **Atomic DB Transaction**:
+   - Insert `Product` (`weightedAvgCost = costPrice`).
+   - If `openingQty > 0`, upsert `StockBalance(productId, warehouseId)` with `quantityOnHand = openingQty`, and insert immutable `StockMovement(type = OPENING_STOCK, quantityDelta = +openingQty, previousStock = 0, resultingStock = openingQty, unitCost = costPrice)`.
+   - Write `AuditLog(CREATE)`.
+4. **Edit Lock**: Product Edit endpoint explicitly rejects/strips any stock quantity field; stock changes only via transactional workflows below.
+
+---
+
+## 3. Workflow 2: Procure-to-Stock (`PR → PO → GRN → Stock`)
+
+```mermaid
+flowchart LR
+    PR_C["PR Created\n(SK / IM / PM)"] --> PR_A["PR Approved\n(PM / ADMIN, not creator)"]
+    PR_A --> PO_C["PO Prepared\n(PM / ADMIN)"]
+    PO_C --> PO_A["PO Approved\n(ADMIN, not creator)"]
+    PO_A --> GRN["GRN Physical Receipt\n(STOREKEEPER)"]
+    GRN --> ACC["Accepted Qty ->\nStockBalance + WAC + GRN_IN"]
+    GRN --> DISC{"Damaged / Rejected /\nExcess > 0?"}
+    DISC -- "Yes" --> VER["Discrepancy Verification\n(IM / ADMIN)"]
+    DISC -- "No" --> DONE["PO Updated:\nPARTIALLY_RECEIVED / RECEIVED"]
+    VER --> DONE
+```
+
+### Key Rules & Safeguards
+- **No Self-Approval**: `approvedById !== createdById` enforced on PR approval, PO approval, and GRN discrepancy verification.
+- **Duplicate GRN Prevention**: Every GRN submission carries a client-generated `idempotencyKey` (unique constraint) and checks remaining open PO item quantities inside `SELECT ... FOR UPDATE`.
+- **Partial Delivery**: `PurchaseOrderItem.receivedAcceptedQty` accumulates across multiple GRNs; remaining `orderedQty - receivedAcceptedQty` stays open on `PARTIALLY_RECEIVED` POs.
+- **WAC Recalculation**: On GRN confirmation for `acceptedQty > 0`, lock `Product` + all its `StockBalance` rows, compute total existing quantity `Q_old`, and update `Product.weightedAvgCost = ((Q_old * WAC_old) + (acceptedQty * poUnitCost)) / (Q_old + acceptedQty)`.
+
+---
+
+## 4. Workflow 3: Material Issue & Material Return
+
+### Material Issue
+1. `STOREKEEPER` (or `INVENTORY_MANAGER`/`ADMIN`) selects warehouse, recipient department, and items (`qty > 0`).
+2. Inside `prisma.$transaction`:
+   - Check `idempotencyKey` uniqueness.
+   - Sort `(warehouseId, productId)` and lock `StockBalance` via `SELECT ... FOR UPDATE`.
+   - Verify `quantityOnHand >= issuedQty` for every line item; if any fails, rollback entire transaction (`409 Conflict`).
+   - Decrement `StockBalance.quantityOnHand -= issuedQty`.
+   - Create `MaterialIssue` + `MaterialIssueItem` + `StockMovement(ISSUE_OUT, delta = -issuedQty, previousStock, resultingStock)`.
+
+### Material Return
+1. User selects an existing `MaterialIssue` (unlinked returns are **rejected**).
+2. System verifies for each line: `returnQty > 0` and `issueItem.returnedQty + returnQty <= issueItem.issuedQty`.
+3. Inside `prisma.$transaction`:
+   - Lock `StockBalance(productId, issue.warehouseId)` and `MaterialIssueItem`.
+   - Increment `MaterialIssueItem.returnedQty += returnQty`.
+   - Increment `StockBalance.quantityOnHand += returnQty`.
+   - Create `MaterialReturn` + `MaterialReturnItem` + `StockMovement(RETURN_IN, delta = +returnQty)`.
+
+---
+
+## 5. Workflow 4: Stock Adjustments (Normal, Damaged, Lost)
+
+1. `STOREKEEPER` (or `INVENTORY_MANAGER`/`ADMIN`) submits an adjustment request (`ADJUSTMENT_IN`, `ADJUSTMENT_OUT`, `DAMAGED`, or `LOST`) with mandatory `reason`.
+2. Server calculates `estimatedValue = quantity * product.weightedAvgCost` and compares against `SystemSetting`:
+   - `requiresAdminApproval = (quantity > adjustmentQtyThreshold) || (estimatedValue > adjustmentValueThreshold)`.
+3. **Approval Gate**:
+   - Normal adjustments (`requiresAdminApproval == false`): `INVENTORY_MANAGER` or `ADMIN` (not requester) approves.
+   - High-impact adjustments (`requiresAdminApproval == true`): **Only `ADMIN`** (not requester) can approve.
+4. **Atomic Posting on Approval**:
+   - Lock `StockBalance`; for outward types (`ADJUSTMENT_OUT`, `DAMAGED`, `LOST`), verify `quantityOnHand >= quantity` (prevent negative stock).
+   - Update `StockBalance`, append `StockMovement`, and record `AuditLog`.
+
+---
+
+## 6. Workflow 5: Inter-Warehouse Stock Transfer
+
+1. **Request (`REQUESTED`)**: `INVENTORY_MANAGER` or `STOREKEEPER` selects `sourceWarehouseId !== destinationWarehouseId` and item quantities.
+2. **Approval (`APPROVED`)**: `INVENTORY_MANAGER` or `ADMIN` (not requester) approves.
+3. **Dispatch (`DISPATCHED` — In-Transit State)**: Source `STOREKEEPER` confirms dispatch; transaction locks source `StockBalance`, verifies availability, deducts `dispatchedQty`, sets `StockTransfer.status = DISPATCHED`, and appends `StockMovement(TRANSFER_OUT)`.
+4. **Receipt (`RECEIVED` / `RECEIVED_WITH_DISCREPANCY`)**: Destination `STOREKEEPER` confirms actual `receivedQty <= dispatchedQty`:
+   - Locks destination `StockBalance`, adds `receivedQty`, appends `StockMovement(TRANSFER_IN)`.
+   - Any `transitLossQty = dispatchedQty - receivedQty > 0` requires a `discrepancyReason` and creates a `DefectLog` / audit alert for `INVENTORY_MANAGER` & `ADMIN` review.
+
+---
+
+## 7. Workflow 6: Stock Reconciliation
+
+1. Triggered on demand by `ADMIN` or `INVENTORY_MANAGER`.
+2. Aggregates `SUM(StockMovement.quantityDelta)` grouped by `(productId, warehouseId)` and compares against `StockBalance.quantityOnHand`.
+3. Also sums active `DISPATCHED` transfer items for total `IN_TRANSIT` stock verification.
+4. Reports exact match count, any discrepancy rows (expected `0` under normal atomic operation), and persists reconciliation audit trail.
+
+---
+
+## 8. Workflow 7: Q13 Search & Isolated Benchmarking
+
+1. **Catalog Search & Quick Search (`Cmd/Ctrl+K`)**:
+   - Client captures `t0 = performance.now()`, fires debounced `GET /api/search/products?...`.
+   - Server starts `apiStart = performance.now()`, parses Zod filters + sort (`name | quantity | costPrice | sellingPrice | createdAt | updatedAt`, `asc | desc`), wraps DB query with `dbStart = performance.now()` ... `dbEnd = performance.now()`, returns `{ items, totalCount, timing: { dbMs, apiMs }, searchMethod }`.
+   - Client computes `clientMs = performance.now() - t0` and renders badge (`DB: X ms | API: Y ms | Client: Z ms | N matches`).
+2. **Isolated Benchmark Lab (`/benchmarks`)**:
+   - Admin/User selects dataset scale (`1,000` / `10,000` / `25,000`), method (`INDEXED_BTREE_GIN` vs `UNINDEXED_SEQ_SCAN`), query text/filter profile, and iteration count (e.g., 5 runs + optional cold/warm toggle).
+   - Server runs iterations against isolated benchmark tables (never live inventory), computes `min`, `avg`, `median`, `max` for `dbMs`, `apiMs`, `clientMs`, optionally fetches PostgreSQL `EXPLAIN (ANALYZE, BUFFERS)` summary, and saves the run to `PerformanceBenchmark`.
+
+---
+
+## 9. Workflow 8: TQM & Quality Hub Integration
+
+- **FMEA & RPN**: Pre-seeded with real inventory/search risks (e.g., concurrent oversell, duplicate GRN, unindexed query latency, self-approval) mapped to live Poka-Yoke controls.
+- **Defect Checksheet → Pareto → Fishbone**: Automated & manual defects (e.g., GRN damage/shortage, transit loss, validation rejections, slow query alerts) flow into `DefectLog`, driving real-time 80/20 Pareto charts and Ishikawa 4M breakdowns.
+- **PDCA & KPIs**: Baseline vs. post-optimization Q13 search metrics and stock accuracy KPIs feed directly into `PdcaAction` evidence logs.
