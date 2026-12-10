@@ -82,9 +82,10 @@ erDiagram
    - `id` (UUID, PK), `productId` (FK -> `Product`), `warehouseId` (FK -> `Warehouse`), `defaultLocationId` (FK -> `WarehouseLocation`, nullable), `quantityOnHand` (Int, `CHECK >= 0`), `updatedAt`.
    - Unique Constraint: `UNIQUE(productId, warehouseId)`.
 10. **`StockMovement`** *(Append-only ledger; `UPDATE`/`DELETE` prohibited at application layer)*
-    - `id` (UUID, PK), `movementNumber` (Unique, e.g. `MOV-2026-000001`), `productId` (FK -> `Product`), `warehouseId` (FK -> `Warehouse`), `locationId` (FK -> `WarehouseLocation`, nullable), `type` (Enum: `OPENING_STOCK | GRN_IN | ISSUE_OUT | RETURN_IN | ADJUSTMENT_IN | ADJUSTMENT_OUT | DAMAGED_OUT | LOST_OUT | TRANSFER_OUT | TRANSFER_IN`), `quantityDelta` (Int — signed `+`/`-`), `previousStock` (Int, `>= 0`), `resultingStock` (Int, `>= 0`), `unitCost` (Decimal(12,4)), `referenceDocType` (`PRODUCT_INIT | GRN | MATERIAL_ISSUE | MATERIAL_RETURN | ADJUSTMENT | TRANSFER`), `referenceDocId` (UUID), `referenceCode` (String), `reason`, `batchNumber` (nullable), `expiryDate` (nullable), `performedById` (FK -> `User`), `approvedById` (FK -> `User`, nullable), `createdAt`.
+    - `id` (UUID, PK), `movementNumber` (Unique, e.g. `MOV-2026-000001`), `productId` (FK -> `Product`), `warehouseId` (FK -> `Warehouse`), `locationId` (FK -> `WarehouseLocation`, nullable), `type` (Enum: `OPENING_STOCK | GRN_IN | ISSUE_OUT | RETURN_IN | ADJUSTMENT_IN | ADJUSTMENT_OUT | DAMAGED_OUT | LOST_OUT | TRANSFER_OUT | TRANSFER_IN | TRANSIT_LOSS`), `quantityDelta` (Int — signed `+`/`-`; `0` for `TRANSIT_LOSS` audit entries), `auditQty` (Int, nullable — records non-balance audit quantity such as transit loss units), `previousStock` (Int, `>= 0`), `resultingStock` (Int, `>= 0`), `unitCost` (Decimal(12,4)), `referenceDocType` (`PRODUCT_INIT | GRN | MATERIAL_ISSUE | MATERIAL_RETURN | ADJUSTMENT | TRANSFER`), `referenceDocId` (UUID), `referenceCode` (String), `reason`, `batchNumber` (nullable), `expiryDate` (nullable), `performedById` (FK -> `User`), `approvedById` (FK -> `User`, nullable), `createdAt`.
     - Reconciliation invariant per `(productId, warehouseId)`:
       $$\sum \text{StockMovement.quantityDelta} = \text{StockBalance.quantityOnHand}$$
+      *(Note: `TRANSIT_LOSS` records `quantityDelta = 0` and `auditQty = transitLossQty` on destination warehouse so physical loss is logged in the ledger without double-deducting `StockBalance`, since `TRANSFER_OUT` already deducted full `dispatchedQty` from the source warehouse.)*
 
 ### 2.4 Procurement & Goods Receiving (PR → PO → GRN)
 11. **`PurchaseRequest`**
@@ -121,9 +122,9 @@ erDiagram
 ### 2.6 Q13 Search, Benchmarking & TQM Hub Entities
 24. **`SavedSearchPreset`** *(Proposed 5th Q13 Feature)*
     - `id` (UUID, PK), `userId` (FK -> `User`), `name`, `filtersJson` (JSONB), `sortBy`, `sortOrder`, `createdAt`.
-25. **`BenchmarkCatalog_1K` / `BenchmarkCatalog_10K` / `BenchmarkCatalog_25K`** *(Isolated Benchmark Datasets)*
+25. **`BenchmarkCatalog1k` / `BenchmarkCatalog10k` / `BenchmarkCatalog25k`** *(Three Scale-Isolated Benchmark Tables)*
     - Identical schema per scale (`1,000`, `10,000`, `25,000` rows): `id`, `skuIndexed` (BTREE), `skuPlain` (no index), `barcodeIndexed` (BTREE), `barcodePlain` (no index), `nameIndexed` (GIN `gin_trgm_ops`), `namePlain` (no index), `categoryCodeIndexed` (BTREE), `categoryCodePlain` (no index), `costPriceIndexed` (BTREE), `costPricePlain` (no index), `stockQty`, `status`, `createdAt`.
-    - Allows scientifically fair indexed vs. non-indexed scan comparison on the **exact** target row count without touching live `Product` records.
+    - Guarantees scientifically fair indexed vs. non-indexed scan comparison on the **exact** target row count (`1k`, `10k`, or `25k`) without touching live `Product` records.
 26. **`PerformanceBenchmark`**
     - `id` (UUID, PK), `datasetSize` (`1000 | 10000 | 25000`), `searchMethod` (`INDEXED_BTREE_GIN | UNINDEXED_SEQ_SCAN`), `filterProfile`, `queryText`, `iterations` (Int), `isWarmRun` (Boolean), `resultCount` (Int), `minDbMs`, `avgDbMs`, `medianDbMs`, `maxDbMs`, `avgApiMs`, `avgClientMs`, `executedById` (FK -> `User`), `createdAt`.
 27. **`FmeaItem`**

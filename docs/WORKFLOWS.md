@@ -17,7 +17,7 @@
 | Prepare Purchase Order (PO) | ✅ | ❌ (View) | ✅ | ❌ (View) |
 | Approve Purchase Order (not own PO) | ✅ | ❌ | ❌ | ❌ |
 | Record Physical Goods Receipt (GRN) | ✅ | ❌ (View) | ❌ (View) | ✅ |
-| Verify GRN Discrepancy (Damaged / Rejected / Excess) | ✅ | ✅ | ❌ | ❌ |
+| Verify GRN Discrepancy (Damaged / Rejected / Excess, not own GRN) | ✅ | ✅ | ❌ | ❌ |
 | Material Issue & Material Return | ✅ | ✅ | ❌ | ✅ |
 | Submit Stock Adjustment / Damage / Loss Request | ✅ | ✅ | ❌ | ✅ |
 | Approve Normal Stock Adjustment (below threshold, not own) | ✅ | ✅ | ❌ | ❌ |
@@ -38,7 +38,7 @@
 2. **Poka-Yoke Validations**:
    - Unique `SKU` and unique optional `barcode` verified pre-insert and via DB unique constraints.
    - `sellingPrice >= 0`, `costPrice >= 0`, `minStockLevel >= 0`.
-   - Optional opening stock requires a valid `warehouseId` and `openingQty > 0`.
+   - Optional opening stock accepts a **single optional warehouse** (`warehouseId`) and `openingQty > 0` during initial product creation.
 3. **Atomic DB Transaction**:
    - Insert `Product` (`weightedAvgCost = costPrice`).
    - If `openingQty > 0`, upsert `StockBalance(productId, warehouseId)` with `quantityOnHand = openingQty`, and insert immutable `StockMovement(type = OPENING_STOCK, quantityDelta = +openingQty, previousStock = 0, resultingStock = openingQty, unitCost = costPrice)`.
@@ -63,10 +63,14 @@ flowchart LR
 ```
 
 ### Key Rules & Safeguards
-- **No Self-Approval**: `approvedById !== createdById` enforced on PR approval, PO approval, and GRN discrepancy verification.
+- **Universal No Self-Approval**: `approvedById !== createdById` enforced on PR approval, PO approval, and GRN discrepancy verification across **all** roles (including `ADMIN`).
 - **Duplicate GRN Prevention**: Every GRN submission carries a client-generated `idempotencyKey` (unique constraint) and checks remaining open PO item quantities inside `SELECT ... FOR UPDATE`.
-- **Partial Delivery**: `PurchaseOrderItem.receivedAcceptedQty` accumulates across multiple GRNs; remaining `orderedQty - receivedAcceptedQty` stays open on `PARTIALLY_RECEIVED` POs.
-- **WAC Recalculation**: On GRN confirmation for `acceptedQty > 0`, lock `Product` + all its `StockBalance` rows, compute total existing quantity `Q_old`, and update `Product.weightedAvgCost = ((Q_old * WAC_old) + (acceptedQty * poUnitCost)) / (Q_old + acceptedQty)`.
+- **Split GRN Posting & Discrepancy Verification**:
+  - `acceptedQty` (capped at `orderedQty - receivedAcceptedQty`) posts immediately to `StockBalance` on `STOREKEEPER` GRN confirmation, incrementing `PurchaseOrderItem.receivedAcceptedQty` and writing `StockMovement(GRN_IN)`.
+  - Any `damagedQty`, `rejectedQty`, or `excessQty` enters `DISCREPANCY_PENDING` for verification by `INVENTORY_MANAGER` or `ADMIN` (not the GRN receiver).
+  - For **excess**, the verifier can either **approve into stock** (updating `StockBalance`, Global WAC, `PurchaseOrderItem`, and `StockMovement(GRN_IN)`) or **mark returned to supplier**. Damaged/rejected items are marked returned to supplier or written off with a linked `DefectLog`.
+- **Partial Delivery**: Undelivered quantities (`orderedQty - receivedAcceptedQty`) stay open on `PARTIALLY_RECEIVED` POs across multiple GRNs.
+- **Global WAC Recalculation**: On GRN stock posting for `acceptedQty > 0`, lock `Product` + all its `StockBalance` rows, compute total existing on-hand quantity `Q_old`, and update `Product.weightedAvgCost = ((Q_old * WAC_old) + (acceptedQty * poUnitCost)) / (Q_old + acceptedQty)`.
 
 ---
 
@@ -112,8 +116,9 @@ flowchart LR
 2. **Approval (`APPROVED`)**: `INVENTORY_MANAGER` or `ADMIN` (not requester) approves.
 3. **Dispatch (`DISPATCHED` — In-Transit State)**: Source `STOREKEEPER` confirms dispatch; transaction locks source `StockBalance`, verifies availability, deducts `dispatchedQty`, sets `StockTransfer.status = DISPATCHED`, and appends `StockMovement(TRANSFER_OUT)`.
 4. **Receipt (`RECEIVED` / `RECEIVED_WITH_DISCREPANCY`)**: Destination `STOREKEEPER` confirms actual `receivedQty <= dispatchedQty`:
-   - Locks destination `StockBalance`, adds `receivedQty`, appends `StockMovement(TRANSFER_IN)`.
-   - Any `transitLossQty = dispatchedQty - receivedQty > 0` requires a `discrepancyReason` and creates a `DefectLog` / audit alert for `INVENTORY_MANAGER` & `ADMIN` review.
+   - Locks destination `StockBalance`, adds `receivedQty`, appends `StockMovement(TRANSFER_IN, delta = +receivedQty)`.
+   - Any `transitLossQty = dispatchedQty - receivedQty > 0` requires a `discrepancyReason`, updates `StockTransferItem.transitLossQty`, appends an audit `StockMovement(TRANSIT_LOSS, quantityDelta = 0, auditQty = transitLossQty)`, and creates a `DefectLog` / audit alert for `INVENTORY_MANAGER` & `ADMIN` review.
+   - Dashboard & valuation views show **On-Hand Valuation** (`SUM(StockBalance.quantityOnHand * Product.weightedAvgCost)`) and **In-Transit Valuation** (`SUM((dispatchedQty - receivedQty - transitLossQty) * Product.weightedAvgCost)` for `DISPATCHED` transfers) separately.
 
 ---
 

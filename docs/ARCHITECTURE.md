@@ -80,8 +80,9 @@ flowchart TB
 - **Concurrency & Deadlock Prevention**:
   - Multi-item operations sort `(warehouseId, productId)` pairs lexicographically before acquiring row locks via `SELECT ... FOR UPDATE` on `StockBalance` inside `prisma.$transaction`.
   - If two concurrent requests attempt to issue overlapping stock (e.g., 15 and 10 when only 20 exist), the second waits on the row lock, re-reads `quantityOnHand = 5`, and fails cleanly with `409 Conflict: Insufficient stock`.
-- **Weighted Average Cost (WAC) Update Formula** (on confirmed GRN):
-  $$\text{New WAC} = \frac{(\text{Existing Total Qty} \times \text{Current WAC}) + (\text{Accepted Qty} \times \text{PO Unit Cost})}{\text{Existing Total Qty} + \text{Accepted Qty}}$$
+- **Global Weighted Average Cost (WAC) Update Formula** (per product across all warehouses on confirmed GRN):
+  $$\text{New WAC} = \frac{(\text{Existing Total On-Hand Qty} \times \text{Current WAC}) + (\text{Accepted Qty} \times \text{PO Unit Cost})}{\text{Existing Total On-Hand Qty} + \text{Accepted Qty}}$$
+  *(Falls back to `Product.costPrice` when existing quantity is `0`.)*
 
 ### 2.4 Q13 Search, Telemetry & Isolated Benchmarking (`src/server/search/`, `src/app/benchmarks/`)
 - **Three Independent Latency Measurements**:
@@ -94,7 +95,7 @@ flowchart TB
   - Strict `select` projections and server-side pagination (`take`/`skip` or cursor) preventing N+1 queries.
 - **Isolated Benchmark Environment**:
   - Operational tables (`Product`, `StockBalance`, `StockMovement`) are **never** scanned unindexed or polluted with synthetic 25k-row test fixtures.
-  - Dedicated benchmark tables store reproducible `1,000`, `10,000`, and `25,000` product rows with paired indexed columns (`BTREE` + `pg_trgm` GIN) and unindexed columns on the exact same physical dataset scale, enabling safe, scientifically reproducible cold/warm latency comparisons (`min`, `avg`, `median`, `max`).
+  - Three scale-isolated benchmark tables (`BenchmarkCatalog1k`, `BenchmarkCatalog10k`, `BenchmarkCatalog25k`) store reproducible `1,000`, `10,000`, and `25,000` product rows with paired indexed columns (`BTREE` + `pg_trgm` GIN) and unindexed columns on the exact same physical dataset scale, enabling scientifically valid cold/warm latency comparisons (`min`, `avg`, `median`, `max`).
 
 ### 2.5 Reporting, Exports & TQM Hub (`src/server/reports/`, `src/server/tqm/`)
 - **Exports**: Server/streamed CSV (`text/csv`), Excel (`.xlsx` via `exceljs`), and PDF (`.pdf` via `jspdf` + `jspdf-autotable`) synchronized with active UI filters.
