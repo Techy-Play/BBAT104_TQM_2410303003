@@ -2,6 +2,14 @@
 
 All notable milestones and verified changes are documented in this file.
 
+## [0.4.0] — Milestone 4: Procurement, GRN, Global WAC & Warehouse Transfers (2026-12-10)
+### Added
+- Prisma migration `20261210171200_milestone4_procurement_grn_transfers` adding `ExcessDecision`/`DefectDecision` enums, idempotency keys on PR/PO/Transfer dispatch & receipt, and `CHECK` constraints for GRN & Transfer bounds.
+- Procurement & GRN Engine (`src/server/procurement.ts`) implementing PR creation/approval + atomic PR-to-PO conversion, PO preparation (blocking inactive suppliers/products) + Admin-only PO approval, partial GRNs with `PurchaseOrder`/`PurchaseOrderItem` row locking, duplicate GRN & over-receiving prevention, `Product` row-locked Global WAC updates strictly on confirmed accepted/approved-excess quantities, and supervisory discrepancy verification with `DefectLog` capture.
+- Inter-Warehouse Transfer Engine (`src/server/transfers.ts`) implementing 4-stage transfer lifecycle (`REQUESTED -> APPROVED -> DISPATCHED -> RECEIVED / RECEIVED_WITH_DISCREPANCY`), source stock rollback on insufficient stock, in-transit valuation tracking, destination receipt with `TRANSIT_LOSS` audit movement & `DefectLog`, and full ledger reconciliation.
+- API routes (`/api/purchases/*`, `/api/receiving/*`, `/api/warehouses/transfers/*`) and UI pages (`/purchases`, `/receiving`, `/warehouses`), plus live On-Hand vs. In-Transit valuation cards on `/` Workspace Overview.
+- Milestone 4 integration test suite (`tests/milestone4-procurement-and-transfers.integration.test.ts`).
+
 ## [0.3.0] — Milestone 3: Products, Suppliers & Atomic Stock Operations (2026-12-10)
 ### Added
 - Prisma migration `20261210125500_milestone3_issue_approvals_and_idempotency` adding threshold-governed `MaterialIssue` approval (`PENDING_APPROVAL`/`COMPLETED`/`REJECTED`), `SystemSetting.issueQtyThreshold` / `issueValueThreshold`, and unique `idempotencyKey` on `StockAdjustment` and `StockTransfer`.

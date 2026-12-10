@@ -1,0 +1,119 @@
+import { redirect } from "next/navigation";
+import {
+  WarehousesWorkspace,
+  type TransferRow,
+  type WarehouseCard,
+} from "@/components/warehouses-workspace";
+import { AuthError, requireAuth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { PERMISSIONS } from "@/lib/rbac";
+
+export const dynamic = "force-dynamic";
+
+export default async function WarehousesPage() {
+  let actor;
+  try {
+    actor = await requireAuth(PERMISSIONS.PRODUCT_VIEW, {
+      resource: "PAGE /warehouses",
+    });
+  } catch (error) {
+    if (error instanceof AuthError) redirect("/login");
+    throw error;
+  }
+
+  const [settings, rawWarehouses, activeProducts, rawTransfers] = await Promise.all([
+    prisma.systemSetting.findUnique({ where: { id: "GLOBAL" } }),
+    prisma.warehouse.findMany({
+      where: { isActive: true },
+      orderBy: { code: "asc" },
+      include: {
+        locations: { orderBy: { code: "asc" }, select: { id: true, code: true, zone: true } },
+        stockBalances: {
+          select: {
+            quantityOnHand: true,
+            product: { select: { weightedAvgCost: true } },
+          },
+        },
+      },
+    }),
+    prisma.product.findMany({
+      where: { status: "ACTIVE" },
+      orderBy: { sku: "asc" },
+      select: { id: true, sku: true, name: true, unit: true },
+    }),
+    prisma.stockTransfer.findMany({
+      orderBy: { requestedAt: "desc" },
+      take: 40,
+      include: {
+        sourceWarehouse: { select: { id: true, code: true, name: true } },
+        destinationWarehouse: { select: { id: true, code: true, name: true } },
+        requestedBy: { select: { id: true, name: true, role: true } },
+        approvedBy: { select: { id: true, name: true, role: true } },
+        dispatchedBy: { select: { id: true, name: true, role: true } },
+        receivedBy: { select: { id: true, name: true, role: true } },
+        items: {
+          include: {
+            product: {
+              select: { id: true, sku: true, name: true, unit: true, weightedAvgCost: true },
+            },
+          },
+        },
+      },
+    }),
+  ]);
+
+  const warehouses: WarehouseCard[] = rawWarehouses.map((w) => {
+    let onHandUnits = 0;
+    let onHandValuation = 0;
+    for (const b of w.stockBalances) {
+      onHandUnits += b.quantityOnHand;
+      onHandValuation += b.quantityOnHand * Number(b.product.weightedAvgCost);
+    }
+    return {
+      id: w.id,
+      code: w.code,
+      name: w.name,
+      address: w.address,
+      onHandUnits,
+      onHandValuation: Number(onHandValuation.toFixed(2)),
+      locations: w.locations,
+    };
+  });
+
+  const initialTransfers: TransferRow[] = rawTransfers.map((t) => ({
+    id: t.id,
+    transferNumber: t.transferNumber,
+    status: t.status,
+    requestedAt: t.requestedAt.toISOString(),
+    sourceWarehouse: t.sourceWarehouse,
+    destinationWarehouse: t.destinationWarehouse,
+    requestedBy: t.requestedBy,
+    approvedBy: t.approvedBy,
+    dispatchedBy: t.dispatchedBy,
+    receivedBy: t.receivedBy,
+    items: t.items.map((it) => ({
+      id: it.id,
+      productId: it.productId,
+      requestedQty: it.requestedQty,
+      dispatchedQty: it.dispatchedQty,
+      receivedQty: it.receivedQty,
+      transitLossQty: it.transitLossQty,
+      discrepancyReason: it.discrepancyReason,
+      product: {
+        ...it.product,
+        weightedAvgCost: Number(it.product.weightedAvgCost),
+      },
+    })),
+  }));
+
+  return (
+    <WarehousesWorkspace
+      currentUserId={actor.id}
+      userRole={actor.role}
+      currencySymbol={settings?.currencySymbol ?? "₹"}
+      warehouses={warehouses}
+      activeProducts={activeProducts}
+      initialTransfers={initialTransfers}
+    />
+  );
+}

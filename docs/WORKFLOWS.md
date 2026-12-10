@@ -71,7 +71,7 @@ flowchart LR
   - Any `damagedQty`, `rejectedQty`, or `excessQty` enters `DISCREPANCY_PENDING` for verification by `INVENTORY_MANAGER` or `ADMIN` (not the GRN receiver).
   - For **excess**, the verifier can either **approve into stock** (updating `StockBalance`, Global WAC, `PurchaseOrderItem`, and `StockMovement(GRN_IN)`) or **mark returned to supplier**. Damaged/rejected items are marked returned to supplier or written off with a linked `DefectLog`.
 - **Partial Delivery**: Undelivered quantities (`orderedQty - receivedAcceptedQty`) stay open on `PARTIALLY_RECEIVED` POs across multiple GRNs.
-- **Global WAC Recalculation**: On GRN stock posting for `acceptedQty > 0`, lock `Product` + all its `StockBalance` rows, compute total existing on-hand quantity `Q_old`, and update `Product.weightedAvgCost = ((Q_old * WAC_old) + (acceptedQty * poUnitCost)) / (Q_old + acceptedQty)`.
+- **Global WAC Recalculation**: On GRN stock posting for `acceptedQty > 0` (or verified `excessDecision = APPROVED_INTO_STOCK`), lock `Product` (`SELECT ... FOR UPDATE`), sum existing on-hand quantity `Q_old` across all `StockBalance` rows, and update `Product.weightedAvgCost = Q_old > 0 ? ((Q_old * WAC_old) + (acceptedQty * poUnitCost)) / (Q_old + acceptedQty) : poUnitCost`. WAC never updates on damaged/rejected quantities or PR/PO steps.
 
 ---
 

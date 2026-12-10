@@ -82,9 +82,9 @@ flowchart TB
   - Every `StockBalance` update and `StockMovement` insertion execute inside the same database transaction; any validation or stock-availability failure rolls back the entire transaction cleanly.
   - Idempotency keys (`@unique`) on `GoodsReceipt`, `MaterialIssue`, `MaterialReturn`, and `StockAdjustment` prevent duplicate stock movements on retried or concurrent requests.
   - If two concurrent requests attempt to issue overlapping stock (e.g., 15 and 10 when only 20 exist), the second waits on the row lock, re-reads `quantityOnHand = 5`, and fails cleanly with `409 Conflict: Insufficient stock`.
-- **Global Weighted Average Cost (WAC) Update Formula** (per product across all warehouses on confirmed GRN):
+- **Global Weighted Average Cost (WAC) Update Formula** (per product across all warehouses on confirmed GRN or approved GRN excess):
   $$\text{New WAC} = \frac{(\text{Existing Total On-Hand Qty} \times \text{Current WAC}) + (\text{Accepted Qty} \times \text{PO Unit Cost})}{\text{Existing Total On-Hand Qty} + \text{Accepted Qty}}$$
-  *(Falls back to `Product.costPrice` when existing quantity is `0`.)*
+  *(Acquires `SELECT ... FROM "Product" FOR UPDATE` inside the GRN transaction so concurrent receipts serialize cleanly; when existing quantity is `0`, WAC becomes `PO Unit Cost`, using `Product.costPrice` only as initial fallback.)*
 
 ### 2.4 Q13 Search, Telemetry & Isolated Benchmarking (`src/server/search/`, `src/app/benchmarks/`)
 - **Three Independent Latency Measurements**:

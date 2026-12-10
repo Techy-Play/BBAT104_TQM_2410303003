@@ -177,3 +177,126 @@ export const createAdjustmentSchema = z.object({
   idempotencyKey: z.string().trim().min(8).max(120),
   reason: z.string().trim().min(3, "Reason is required.").max(300),
 });
+
+export const createPurchaseRequestSchema = z.object({
+  warehouseId: z.string().uuid("Select a valid target warehouse."),
+  idempotencyKey: z.string().trim().min(8).max(120),
+  notes: z.string().trim().max(400).optional().or(z.literal("")),
+  items: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        requestedQty: z.coerce.number().int().min(1).max(1000000),
+      }),
+    )
+    .min(1, "Add at least one item to the purchase request."),
+});
+
+export const createPurchaseOrderSchema = z.object({
+  prId: z.string().uuid().optional().or(z.literal("")),
+  supplierId: z.string().uuid("Select an active supplier."),
+  warehouseId: z.string().uuid("Select a destination warehouse."),
+  idempotencyKey: z.string().trim().min(8).max(120),
+  expectedDeliveryDate: z.string().optional().or(z.literal("")),
+  notes: z.string().trim().max(400).optional().or(z.literal("")),
+  items: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        orderedQty: z.coerce.number().int().min(1).max(1000000),
+        unitCost: z.coerce.number().nonnegative().max(10000000),
+      }),
+    )
+    .min(1, "Add at least one item to the purchase order."),
+});
+
+export const createGrnSchema = z.object({
+  poId: z.string().uuid("Select an approved purchase order."),
+  idempotencyKey: z.string().trim().min(8).max(120),
+  notes: z.string().trim().max(400).optional().or(z.literal("")),
+  items: z
+    .array(
+      z
+        .object({
+          poItemId: z.string().uuid(),
+          receivedQty: z.coerce.number().int().min(0).max(1000000),
+          acceptedQty: z.coerce.number().int().min(0).max(1000000),
+          damagedQty: z.coerce.number().int().min(0).max(1000000).default(0),
+          rejectedQty: z.coerce.number().int().min(0).max(1000000).default(0),
+          excessQty: z.coerce.number().int().min(0).max(1000000).default(0),
+          discrepancyNotes: z.string().trim().max(300).optional().or(z.literal("")),
+          batchNumber: z.string().trim().max(64).optional().or(z.literal("")),
+          expiryDate: z.string().optional().or(z.literal("")),
+        })
+        .refine(
+          (line) =>
+            line.acceptedQty + line.damagedQty + line.rejectedQty + line.excessQty ===
+            line.receivedQty,
+          {
+            message:
+              "Received quantity must equal accepted + damaged + rejected + excess quantities.",
+          },
+        ),
+    )
+    .min(1, "Provide at least one received line item.")
+    .refine(
+      (items) => items.some((it) => it.receivedQty > 0),
+      "At least one item must have received quantity > 0.",
+    ),
+});
+
+export const verifyGrnDiscrepancySchema = z.object({
+  notes: z.string().trim().max(400).optional().or(z.literal("")),
+  resolutions: z
+    .array(
+      z.object({
+        grnItemId: z.string().uuid(),
+        excessDecision: z
+          .enum(["APPROVED_INTO_STOCK", "RETURNED_TO_SUPPLIER"])
+          .optional(),
+        defectDecision: z
+          .enum(["RETURNED_TO_SUPPLIER", "WRITTEN_OFF"])
+          .optional(),
+        discrepancyNotes: z.string().trim().max(300).optional().or(z.literal("")),
+        logDefect: z.boolean().optional().default(true),
+      }),
+    )
+    .min(1, "Provide resolution for at least one discrepancy item."),
+});
+
+export const createStockTransferSchema = z
+  .object({
+    sourceWarehouseId: z.string().uuid("Select source warehouse."),
+    destinationWarehouseId: z.string().uuid("Select destination warehouse."),
+    idempotencyKey: z.string().trim().min(8).max(120),
+    notes: z.string().trim().max(400).optional().or(z.literal("")),
+    items: z
+      .array(
+        z.object({
+          productId: z.string().uuid(),
+          requestedQty: z.coerce.number().int().min(1).max(1000000),
+        }),
+      )
+      .min(1, "Add at least one item to transfer."),
+  })
+  .refine((d) => d.sourceWarehouseId !== d.destinationWarehouseId, {
+    message: "Source and destination warehouses must be different.",
+    path: ["destinationWarehouseId"],
+  });
+
+export const dispatchTransferSchema = z.object({
+  dispatchIdempotencyKey: z.string().trim().min(8).max(120),
+});
+
+export const receiveTransferSchema = z.object({
+  receiveIdempotencyKey: z.string().trim().min(8).max(120),
+  items: z
+    .array(
+      z.object({
+        transferItemId: z.string().uuid(),
+        receivedQty: z.coerce.number().int().min(0).max(1000000),
+        discrepancyReason: z.string().trim().max(300).optional().or(z.literal("")),
+      }),
+    )
+    .min(1),
+});

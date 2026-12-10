@@ -89,19 +89,19 @@ erDiagram
 
 ### 2.4 Procurement & Goods Receiving (PR → PO → GRN)
 11. **`PurchaseRequest`**
-    - `id` (UUID, PK), `prNumber` (Unique), `warehouseId` (FK -> `Warehouse`), `status` (`DRAFT | PENDING_APPROVAL | APPROVED | REJECTED | CONVERTED`), `notes`, `requestedById` (FK -> `User`), `approvedById` (FK -> `User`, nullable), `approvedAt`, `rejectionReason`, `createdAt`, `updatedAt`.
+    - `id` (UUID, PK), `prNumber` (Unique), `warehouseId` (FK -> `Warehouse`), `idempotencyKey` (Unique nullable), `status` (`DRAFT | PENDING_APPROVAL | APPROVED | REJECTED | CONVERTED`), `notes`, `requestedById` (FK -> `User`), `approvedById` (FK -> `User`, nullable), `approvedAt`, `rejectionReason`, `createdAt`, `updatedAt`.
 12. **`PurchaseRequestItem`**
     - `id` (UUID, PK), `prId` (FK -> `PurchaseRequest`), `productId` (FK -> `Product`), `requestedQty` (Int, `CHECK > 0`), `estimatedUnitCost` (Decimal(12,2)).
     - Unique Constraint: `UNIQUE(prId, productId)`.
 13. **`PurchaseOrder`**
-    - `id` (UUID, PK), `poNumber` (Unique), `prId` (FK -> `PurchaseRequest`, Unique nullable), `supplierId` (FK -> `Supplier`), `warehouseId` (FK -> `Warehouse`), `status` (`DRAFT | PENDING_APPROVAL | APPROVED | PARTIALLY_RECEIVED | RECEIVED | CANCELLED`), `expectedDeliveryDate`, `totalAmount` (Decimal(14,2)), `createdById` (FK -> `User`), `approvedById` (FK -> `User`, nullable), `approvedAt`, `notes`, `createdAt`, `updatedAt`.
+    - `id` (UUID, PK), `poNumber` (Unique), `prId` (FK -> `PurchaseRequest`, Unique nullable), `supplierId` (FK -> `Supplier`), `warehouseId` (FK -> `Warehouse`), `idempotencyKey` (Unique nullable), `status` (`DRAFT | PENDING_APPROVAL | APPROVED | PARTIALLY_RECEIVED | RECEIVED | CANCELLED`), `expectedDeliveryDate`, `totalAmount` (Decimal(14,2)), `createdById` (FK -> `User`), `approvedById` (FK -> `User`, nullable), `approvedAt`, `rejectionReason`, `notes`, `createdAt`, `updatedAt`.
 14. **`PurchaseOrderItem`**
     - `id` (UUID, PK), `poId` (FK -> `PurchaseOrder`), `productId` (FK -> `Product`), `orderedQty` (Int, `CHECK > 0`), `receivedAcceptedQty` (Int, default `0`, `CHECK >= 0`), `unitCost` (Decimal(12,2)).
     - Unique Constraint: `UNIQUE(poId, productId)`.
 15. **`GoodsReceipt` (GRN)**
     - `id` (UUID, PK), `grnNumber` (Unique), `poId` (FK -> `PurchaseOrder`), `warehouseId` (FK -> `Warehouse`), `idempotencyKey` (Unique — Poka-Yoke duplicate GRN prevention), `status` (`CONFIRMED | DISCREPANCY_PENDING | DISCREPANCY_RESOLVED`), `receivedById` (FK -> `User`), `verifiedById` (FK -> `User`, nullable), `receivedAt`, `verifiedAt`, `notes`.
 16. **`GoodsReceiptItem`**
-    - `id` (UUID, PK), `grnId` (FK -> `GoodsReceipt`), `poItemId` (FK -> `PurchaseOrderItem`), `productId` (FK -> `Product`), `orderedQtySnapshot` (Int), `receivedQty` (Int, `>= 0`), `acceptedQty` (Int, `>= 0`), `damagedQty` (Int, `>= 0`), `rejectedQty` (Int, `>= 0`), `excessQty` (Int, `>= 0`), `discrepancyStatus` (`NONE | PENDING_VERIFICATION | APPROVED_EXCESS | RETURNED_OR_WRITTEN_OFF`), `discrepancyNotes`, `batchNumber` (nullable), `expiryDate` (nullable).
+    - `id` (UUID, PK), `grnId` (FK -> `GoodsReceipt`), `poItemId` (FK -> `PurchaseOrderItem`), `productId` (FK -> `Product`), `orderedQtySnapshot` (Int), `receivedQty` (Int, `>= 0`), `acceptedQty` (Int, `>= 0`), `damagedQty` (Int, `>= 0`), `rejectedQty` (Int, `>= 0`), `excessQty` (Int, `>= 0`), `discrepancyStatus` (`NONE | PENDING_VERIFICATION | APPROVED_EXCESS | RETURNED_OR_WRITTEN_OFF`), `excessDecision` (`NONE | PENDING | APPROVED_INTO_STOCK | RETURNED_TO_SUPPLIER`), `defectDecision` (`NONE | PENDING | RETURNED_TO_SUPPLIER | WRITTEN_OFF`), `discrepancyNotes`, `batchNumber` (nullable), `expiryDate` (nullable).
 
 ### 2.5 Inventory Operations & Inter-Warehouse Transfers
 17. **`MaterialIssue`**
@@ -115,7 +115,7 @@ erDiagram
 21. **`StockAdjustment`**
     - `id` (UUID, PK), `adjNumber` (Unique), `warehouseId` (FK -> `Warehouse`), `productId` (FK -> `Product`), `type` (`ADJUSTMENT_IN | ADJUSTMENT_OUT | DAMAGED | LOST`), `quantity` (Int, `CHECK > 0`), `estimatedValue` (Decimal(12,2)), `requiresAdminApproval` (Boolean), `idempotencyKey` (Unique), `reason`, `status` (`PENDING | APPROVED | REJECTED`), `requestedById` (FK -> `User`), `approvedById` (FK -> `User`, nullable), `rejectionReason`, `createdAt`, `resolvedAt`.
 22. **`StockTransfer`**
-    - `id` (UUID, PK), `transferNumber` (Unique), `sourceWarehouseId` (FK -> `Warehouse`), `destinationWarehouseId` (FK -> `Warehouse`, `CHECK != sourceWarehouseId`), `status` (`REQUESTED | APPROVED | DISPATCHED | RECEIVED | RECEIVED_WITH_DISCREPANCY | REJECTED`), `notes`, `requestedById` (FK -> `User`), `approvedById` (FK -> `User`, nullable), `dispatchedById` (FK -> `User`, nullable), `receivedById` (FK -> `User`, nullable), `requestedAt`, `approvedAt`, `dispatchedAt`, `receivedAt`.
+    - `id` (UUID, PK), `transferNumber` (Unique), `sourceWarehouseId` (FK -> `Warehouse`), `destinationWarehouseId` (FK -> `Warehouse`, `CHECK != sourceWarehouseId`), `idempotencyKey` (Unique nullable), `dispatchIdempotencyKey` (Unique nullable), `receiveIdempotencyKey` (Unique nullable), `status` (`REQUESTED | APPROVED | DISPATCHED | RECEIVED | RECEIVED_WITH_DISCREPANCY | REJECTED`), `rejectionReason`, `notes`, `requestedById` (FK -> `User`), `approvedById` (FK -> `User`, nullable), `dispatchedById` (FK -> `User`, nullable), `receivedById` (FK -> `User`, nullable), `requestedAt`, `approvedAt`, `dispatchedAt`, `receivedAt`.
 23. **`StockTransferItem`**
     - `id` (UUID, PK), `transferId` (FK -> `StockTransfer`), `productId` (FK -> `Product`), `requestedQty` (Int, `CHECK > 0`), `dispatchedQty` (Int, default `0`), `receivedQty` (Int, default `0`), `transitLossQty` (Int, default `0`), `discrepancyReason` (nullable).
 

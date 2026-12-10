@@ -4,13 +4,16 @@ import type { Role } from "@prisma/client";
 import {
   ArrowLeftRight,
   Boxes,
+  Building2,
   ChevronLeft,
   ChevronRight,
   LayoutDashboard,
   LogOut,
   Moon,
   Package,
+  PackageCheck,
   ShieldCheck,
+  ShoppingCart,
   Sun,
   Truck,
 } from "lucide-react";
@@ -58,9 +61,27 @@ export function AppShell({ user, children }: AppShellProps) {
       visible: true,
     },
     {
+      label: "Purchases (PR / PO)",
+      href: "/purchases",
+      icon: ShoppingCart,
+      visible: true,
+    },
+    {
+      label: "Goods Receiving (GRN)",
+      href: "/receiving",
+      icon: PackageCheck,
+      visible: true,
+    },
+    {
       label: "Inventory Ops & Ledger",
       href: "/inventory",
       icon: ArrowLeftRight,
+      visible: true,
+    },
+    {
+      label: "Warehouses & Transfers",
+      href: "/warehouses",
+      icon: Building2,
       visible: true,
     },
     {
@@ -72,7 +93,6 @@ export function AppShell({ user, children }: AppShellProps) {
   ].filter((item) => item.visible);
 
   const plannedMilestones = [
-    { label: "Procurement, GRN & Transfers", milestone: "Milestone 4" },
     { label: "Q13 Search & Benchmarks", milestone: "Milestone 5" },
     { label: "Reports & TQM Hub", milestone: "Milestone 6" },
   ];
@@ -197,7 +217,7 @@ export function AppShell({ user, children }: AppShellProps) {
 
           <div className="flex items-center gap-3">
             <span className="hidden rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600 sm:inline-block dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-              Milestone 3: Catalog, Suppliers &amp; Atomic Stock
+              Milestone 4: Purchasing, GRN &amp; Transfers
             </span>
             <button
               type="button"

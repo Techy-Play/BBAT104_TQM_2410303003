@@ -1,0 +1,616 @@
+"use client";
+
+import type { Role } from "@prisma/client";
+import { ArrowRight, Building2, Check, Send, Truck, X } from "lucide-react";
+import { useCallback, useState } from "react";
+import { useAppUi } from "@/components/providers";
+
+export interface WarehouseCard {
+  id: string;
+  code: string;
+  name: string;
+  address: string | null;
+  onHandUnits: number;
+  onHandValuation: number;
+  locations: Array<{ id: string; code: string; zone: string | null }>;
+}
+
+interface ActiveProductOption {
+  id: string;
+  sku: string;
+  name: string;
+  unit: string;
+}
+
+export interface TransferRow {
+  id: string;
+  transferNumber: string;
+  status:
+    | "REQUESTED"
+    | "APPROVED"
+    | "DISPATCHED"
+    | "RECEIVED"
+    | "RECEIVED_WITH_DISCREPANCY"
+    | "REJECTED";
+  requestedAt: string;
+  sourceWarehouse: { id: string; code: string; name: string };
+  destinationWarehouse: { id: string; code: string; name: string };
+  requestedBy: { id: string; name: string; role: Role };
+  approvedBy: { id: string; name: string; role: Role } | null;
+  dispatchedBy: { id: string; name: string; role: Role } | null;
+  receivedBy: { id: string; name: string; role: Role } | null;
+  items: Array<{
+    id: string;
+    productId: string;
+    requestedQty: number;
+    dispatchedQty: number;
+    receivedQty: number;
+    transitLossQty: number;
+    discrepancyReason: string | null;
+    product: {
+      id: string;
+      sku: string;
+      name: string;
+      unit: string;
+      weightedAvgCost: number;
+    };
+  }>;
+}
+
+function makeKey(prefix: string) {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+export function WarehousesWorkspace({
+  currentUserId,
+  userRole,
+  currencySymbol,
+  warehouses,
+  activeProducts,
+  initialTransfers,
+}: {
+  currentUserId: string;
+  userRole: Role;
+  currencySymbol: string;
+  warehouses: WarehouseCard[];
+  activeProducts: ActiveProductOption[];
+  initialTransfers: TransferRow[];
+}) {
+  const { pushToast } = useAppUi();
+
+  const canRequest =
+    userRole === "ADMIN" || userRole === "INVENTORY_MANAGER" || userRole === "STOREKEEPER";
+  const canApprove = userRole === "ADMIN" || userRole === "INVENTORY_MANAGER";
+  const canDispatchOrReceive = userRole === "ADMIN" || userRole === "STOREKEEPER";
+
+  const [transfers, setTransfers] = useState<TransferRow[]>(initialTransfers);
+  const [sourceWhId, setSourceWhId] = useState(warehouses[0]?.id ?? "");
+  const [destWhId, setDestWhId] = useState(warehouses[1]?.id ?? warehouses[0]?.id ?? "");
+  const [prodId, setProdId] = useState(activeProducts[0]?.id ?? "");
+  const [qty, setQty] = useState("10");
+  const [notes, setNotes] = useState("");
+  const [trfKey, setTrfKey] = useState(() => makeKey("trf"));
+  const [creating, setCreating] = useState(false);
+
+  // Receive modal state
+  const [receivingTrf, setReceivingTrf] = useState<TransferRow | null>(null);
+  const [receiveLines, setReceiveLines] = useState<
+    Record<string, { receivedQty: string; discrepancyReason: string }>
+  >({});
+  const [submittingReceive, setSubmittingReceive] = useState(false);
+
+  const reloadTransfers = useCallback(async () => {
+    const res = await fetch("/api/warehouses/transfers");
+    if (res.ok) {
+      setTransfers((await res.json()).transfers);
+    }
+  }, []);
+
+  const inTransitUnits = transfers
+    .filter((t) => t.status === "DISPATCHED")
+    .reduce(
+      (sum, t) =>
+        sum +
+        t.items.reduce(
+          (isum, it) => isum + Math.max(0, it.dispatchedQty - it.receivedQty - it.transitLossQty),
+          0,
+        ),
+      0,
+    );
+
+  const inTransitValuation = transfers
+    .filter((t) => t.status === "DISPATCHED")
+    .reduce(
+      (sum, t) =>
+        sum +
+        t.items.reduce(
+          (isum, it) =>
+            isum +
+            Math.max(0, it.dispatchedQty - it.receivedQty - it.transitLossQty) *
+              it.product.weightedAvgCost,
+          0,
+        ),
+      0,
+    );
+
+  async function handleCreateTransfer(e: React.FormEvent) {
+    e.preventDefault();
+    setCreating(true);
+    try {
+      const res = await fetch("/api/warehouses/transfers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sourceWarehouseId: sourceWhId,
+          destinationWarehouseId: destWhId,
+          idempotencyKey: trfKey,
+          notes,
+          items: [{ productId: prodId, requestedQty: Number(qty) }],
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        pushToast({ type: "error", title: "Transfer failed", message: data.error });
+        return;
+      }
+      pushToast({
+        type: "success",
+        title: "Transfer requested",
+        message: data.transfer.transferNumber,
+      });
+      setNotes("");
+      setTrfKey(makeKey("trf"));
+      await reloadTransfers();
+    } catch {
+      pushToast({ type: "error", title: "Network error", message: "Failed to request transfer." });
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function handleApprove(id: string, decision: "APPROVE" | "REJECT") {
+    const res = await fetch(`/api/warehouses/transfers/${id}/approve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ decision }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      pushToast({ type: "error", title: "Action rejected", message: data.error });
+      return;
+    }
+    pushToast({
+      type: "success",
+      title: decision === "APPROVE" ? "Transfer approved" : "Transfer rejected",
+      message: data.transfer.transferNumber,
+    });
+    await reloadTransfers();
+  }
+
+  async function handleDispatch(id: string) {
+    const res = await fetch(`/api/warehouses/transfers/${id}/dispatch`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dispatchIdempotencyKey: makeKey("dsp") }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      pushToast({ type: "error", title: "Dispatch failed", message: data.error });
+      return;
+    }
+    pushToast({
+      type: "info",
+      title: "Stock dispatched (In-Transit)",
+      message: data.transfer.transferNumber,
+    });
+    await reloadTransfers();
+  }
+
+  function openReceiveModal(t: TransferRow) {
+    const map: typeof receiveLines = {};
+    for (const it of t.items) {
+      map[it.id] = { receivedQty: String(it.dispatchedQty), discrepancyReason: "" };
+    }
+    setReceiveLines(map);
+    setReceivingTrf(t);
+  }
+
+  async function handleConfirmReceive(e: React.FormEvent) {
+    e.preventDefault();
+    if (!receivingTrf) return;
+
+    setSubmittingReceive(true);
+    try {
+      const items = receivingTrf.items.map((it) => ({
+        transferItemId: it.id,
+        receivedQty: Number(receiveLines[it.id]?.receivedQty ?? 0),
+        discrepancyReason: receiveLines[it.id]?.discrepancyReason ?? "",
+      }));
+
+      const res = await fetch(`/api/warehouses/transfers/${receivingTrf.id}/receive`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          receiveIdempotencyKey: makeKey("rec"),
+          items,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        pushToast({ type: "error", title: "Receipt failed", message: data.error });
+        return;
+      }
+      pushToast({
+        type:
+          data.transfer.status === "RECEIVED_WITH_DISCREPANCY" ? "info" : "success",
+        title:
+          data.transfer.status === "RECEIVED_WITH_DISCREPANCY"
+            ? "Received with transit loss logged"
+            : "Transfer received cleanly",
+        message: data.transfer.transferNumber,
+      });
+      setReceivingTrf(null);
+      await reloadTransfers();
+    } catch {
+      pushToast({ type: "error", title: "Network error", message: "Failed to confirm receipt." });
+    } finally {
+      setSubmittingReceive(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <div>
+          <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+            Warehouses &amp; Inter-Warehouse Transfers
+          </h1>
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            4-stage transfer lifecycle (Requested → Approved → Dispatched In-Transit → Destination
+            Receipt) with separate On-Hand vs. In-Transit valuation tracking.
+          </p>
+        </div>
+
+        <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-xs dark:border-blue-900 dark:bg-blue-950/60">
+          <div className="font-medium text-blue-900 dark:text-blue-200">
+            Active In-Transit Stock (DEC-17)
+          </div>
+          <div className="font-mono text-sm font-semibold text-blue-700 dark:text-blue-300">
+            {inTransitUnits} units ({currencySymbol}
+            {inTransitValuation.toLocaleString("en-IN", { maximumFractionDigits: 0 })})
+          </div>
+        </div>
+      </div>
+
+      {/* Warehouse Cards */}
+      <div className="grid gap-4 md:grid-cols-3">
+        {warehouses.map((w) => (
+          <div
+            key={w.id}
+            className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+          >
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-xs font-semibold text-blue-600">{w.code}</span>
+              <Building2 className="h-4 w-4 text-slate-400" />
+            </div>
+            <h2 className="mt-1 text-sm font-semibold">{w.name}</h2>
+            <p className="mt-0.5 text-[11px] text-slate-500">{w.address ?? "Active facility"}</p>
+            <div className="mt-3 flex items-baseline justify-between border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
+              <span className="font-mono font-semibold">{w.onHandUnits} units</span>
+              <span className="font-mono text-slate-600 dark:text-slate-300">
+                {currencySymbol}
+                {w.onHandValuation.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
+              </span>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1">
+              {w.locations.map((loc) => (
+                <span
+                  key={loc.id}
+                  className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                >
+                  {loc.code}
+                </span>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-12">
+        {canRequest && (
+          <form
+            onSubmit={handleCreateTransfer}
+            className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 lg:col-span-4 dark:border-slate-800 dark:bg-slate-900"
+          >
+            <div className="flex items-center gap-2">
+              <Truck className="h-4 w-4 text-blue-600" />
+              <h2 className="text-sm font-semibold">Request Stock Transfer</h2>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium">Source Warehouse *</label>
+              <select
+                value={sourceWhId}
+                onChange={(e) => setSourceWhId(e.target.value)}
+                className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+              >
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.code} — {w.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium">Destination Warehouse *</label>
+              <select
+                value={destWhId}
+                onChange={(e) => setDestWhId(e.target.value)}
+                className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+              >
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.code} — {w.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium">Active Product *</label>
+              <select
+                value={prodId}
+                onChange={(e) => setProdId(e.target.value)}
+                className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+              >
+                {activeProducts.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.sku} — {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium">Requested Qty *</label>
+              <input
+                type="number"
+                min="1"
+                required
+                value={qty}
+                onChange={(e) => setQty(e.target.value)}
+                className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium">Notes</label>
+              <input
+                type="text"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Branch stock balancing"
+                className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={creating}
+              className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+            >
+              {creating ? "Submitting..." : "Submit Transfer Request"}
+            </button>
+          </form>
+        )}
+
+        <div
+          className={`rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 ${
+            canRequest ? "lg:col-span-8" : "lg:col-span-12"
+          }`}
+        >
+          <h2 className="text-sm font-semibold">Transfer Lifecycle Queue</h2>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+                <tr>
+                  <th className="px-3 py-2">Transfer #</th>
+                  <th className="px-3 py-2">Route &amp; Items</th>
+                  <th className="px-3 py-2">Status</th>
+                  <th className="px-3 py-2 text-right">Workflow Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                {transfers.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-3 py-6 text-center text-slate-500">
+                      No warehouse transfers recorded yet.
+                    </td>
+                  </tr>
+                ) : (
+                  transfers.map((t) => {
+                    const canApproveThis =
+                      canApprove &&
+                      t.status === "REQUESTED" &&
+                      t.requestedBy.id !== currentUserId;
+                    return (
+                      <tr key={t.id}>
+                        <td className="px-3 py-2.5 align-top">
+                          <div className="font-mono font-semibold">{t.transferNumber}</div>
+                          <div className="text-[11px] text-slate-500">
+                            By {t.requestedBy.name}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5 align-top">
+                          <div className="flex items-center gap-1 font-mono font-semibold">
+                            <span>{t.sourceWarehouse.code}</span>
+                            <ArrowRight className="h-3 w-3" />
+                            <span>{t.destinationWarehouse.code}</span>
+                          </div>
+                          {t.items.map((it) => (
+                            <div key={it.id} className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                              {it.product.sku}: req {it.requestedQty}
+                              {it.dispatchedQty > 0 ? ` / disp ${it.dispatchedQty}` : ""}
+                              {it.receivedQty > 0 ? ` / rec ${it.receivedQty}` : ""}
+                              {it.transitLossQty > 0 ? ` / LOSS ${it.transitLossQty}` : ""}
+                            </div>
+                          ))}
+                        </td>
+                        <td className="px-3 py-2.5 align-top">
+                          <span
+                            className={`inline-block rounded px-2 py-0.5 text-[11px] font-medium ${
+                              t.status === "RECEIVED"
+                                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                : t.status === "DISPATCHED"
+                                  ? "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
+                                  : t.status === "RECEIVED_WITH_DISCREPANCY" || t.status === "REJECTED"
+                                    ? "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+                                    : "bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                            }`}
+                          >
+                            {t.status}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 text-right align-top">
+                          {t.status === "REQUESTED" && canApproveThis && (
+                            <div className="inline-flex gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => void handleApprove(t.id, "APPROVE")}
+                                className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-700"
+                              >
+                                <Check className="h-3 w-3" /> Approve
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleApprove(t.id, "REJECT")}
+                                className="inline-flex items-center gap-1 rounded bg-rose-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
+                              >
+                                <X className="h-3 w-3" /> Reject
+                              </button>
+                            </div>
+                          )}
+                          {t.status === "REQUESTED" && t.requestedBy.id === currentUserId && (
+                            <span className="text-[11px] text-slate-400">
+                              Self-approval blocked
+                            </span>
+                          )}
+                          {t.status === "APPROVED" && canDispatchOrReceive && (
+                            <button
+                              type="button"
+                              onClick={() => void handleDispatch(t.id)}
+                              className="inline-flex items-center gap-1 rounded bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-700"
+                            >
+                              <Send className="h-3 w-3" /> Dispatch
+                            </button>
+                          )}
+                          {t.status === "DISPATCHED" && canDispatchOrReceive && (
+                            <button
+                              type="button"
+                              onClick={() => openReceiveModal(t)}
+                              className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-700"
+                            >
+                              <Check className="h-3 w-3" /> Confirm Receipt
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      {/* Confirm Destination Receipt Modal */}
+      {receivingTrf && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+          <form
+            onSubmit={handleConfirmReceive}
+            className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900"
+          >
+            <h2 className="text-base font-semibold">
+              Confirm Destination Receipt — {receivingTrf.transferNumber}
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              {receivingTrf.sourceWarehouse.code} → {receivingTrf.destinationWarehouse.code}. Any
+              shortfall vs. dispatched quantity is recorded as transit loss.
+            </p>
+
+            <div className="mt-4 space-y-3">
+              {receivingTrf.items.map((it) => {
+                const state = receiveLines[it.id]!;
+                const loss = it.dispatchedQty - Number(state.receivedQty || 0);
+                return (
+                  <div
+                    key={it.id}
+                    className="space-y-2 rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-800"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono font-semibold">
+                        {it.product.sku} (Dispatched: {it.dispatchedQty})
+                      </span>
+                      <input
+                        type="number"
+                        min="0"
+                        max={it.dispatchedQty}
+                        required
+                        value={state.receivedQty}
+                        onChange={(e) =>
+                          setReceiveLines((prev) => ({
+                            ...prev,
+                            [it.id]: { ...state, receivedQty: e.target.value },
+                          }))
+                        }
+                        className="w-24 rounded border border-slate-300 px-2 py-1 text-right font-mono dark:border-slate-700 dark:bg-slate-950"
+                      />
+                    </div>
+                    {loss > 0 && (
+                      <div>
+                        <label className="block text-[11px] font-medium text-rose-600">
+                          Transit Loss ({loss} units) — Mandatory Reason *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={state.discrepancyReason}
+                          onChange={(e) =>
+                            setReceiveLines((prev) => ({
+                              ...prev,
+                              [it.id]: { ...state, discrepancyReason: e.target.value },
+                            }))
+                          }
+                          placeholder="Damaged / missing in transit"
+                          className="mt-1 w-full rounded border border-rose-300 px-2.5 py-1.5 dark:border-rose-900 dark:bg-slate-950"
+                        />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setReceivingTrf(null)}
+                className="rounded border border-slate-300 px-4 py-2 text-xs dark:border-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submittingReceive}
+                className="rounded bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
+              >
+                {submittingReceive ? "Posting Receipt..." : "Confirm Receipt"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

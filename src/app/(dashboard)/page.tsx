@@ -1,4 +1,4 @@
-import { ArrowLeftRight, ArrowRight, Building2, CheckCircle2, Layers, Package, ShieldCheck, Truck } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, Building2, CheckCircle2, Layers, Package, PackageCheck, ShieldCheck, ShoppingCart, Truck } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AuthError, requireAuth } from "@/lib/auth";
@@ -16,11 +16,21 @@ export default async function WorkspaceOverviewPage() {
     throw error;
   }
 
-  const [productCount, warehouseCount, supplierCount, settings, productRows] =
+  const [productCount, pendingPoCount, dispatTransferItems, settings, productRows] =
     await Promise.all([
       prisma.product.count({ where: { status: "ACTIVE" } }),
-      prisma.warehouse.count({ where: { isActive: true } }),
-      prisma.supplier.count({ where: { status: "ACTIVE" } }),
+      prisma.purchaseOrder.count({
+        where: { status: { in: ["PENDING_APPROVAL", "APPROVED", "PARTIALLY_RECEIVED"] } },
+      }),
+      prisma.stockTransferItem.findMany({
+        where: { transfer: { status: "DISPATCHED" } },
+        select: {
+          dispatchedQty: true,
+          receivedQty: true,
+          transitLossQty: true,
+          product: { select: { weightedAvgCost: true } },
+        },
+      }),
       prisma.systemSetting.findUnique({ where: { id: "GLOBAL" } }),
       prisma.product.findMany({
         where: { status: "ACTIVE" },
@@ -42,6 +52,12 @@ export default async function WorkspaceOverviewPage() {
     }
   }
 
+  let inTransitValuation = 0;
+  for (const it of dispatTransferItems) {
+    const qty = Math.max(0, it.dispatchedQty - it.receivedQty - it.transitLossQty);
+    inTransitValuation += qty * Number(it.product.weightedAvgCost);
+  }
+
   const sym = settings?.currencySymbol ?? "₹";
   const roleMeta = ROLE_META[actor.role];
   const permissions = Array.from(ROLE_PERMISSIONS[actor.role]);
@@ -53,11 +69,15 @@ export default async function WorkspaceOverviewPage() {
       value: `${sym}${totalValuation.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`,
       icon: Layers,
     },
-    { label: "Low-Stock Alerts", value: String(lowStockCount), icon: Building2 },
     {
-      label: `Active Suppliers (${warehouseCount} WH)`,
-      value: String(supplierCount),
+      label: "In-Transit Stock Valuation",
+      value: `${sym}${inTransitValuation.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`,
       icon: Truck,
+    },
+    {
+      label: `Open POs / Low Stock (${lowStockCount})`,
+      value: String(pendingPoCount),
+      icon: Building2,
     },
   ];
 
@@ -89,6 +109,20 @@ export default async function WorkspaceOverviewPage() {
           >
             <Package className="h-3.5 w-3.5" />
             <span>Products</span>
+          </Link>
+          <Link
+            href="/purchases"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+          >
+            <ShoppingCart className="h-3.5 w-3.5" />
+            <span>Purchases</span>
+          </Link>
+          <Link
+            href="/receiving"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+          >
+            <PackageCheck className="h-3.5 w-3.5" />
+            <span>Receiving</span>
           </Link>
           <Link
             href="/inventory"

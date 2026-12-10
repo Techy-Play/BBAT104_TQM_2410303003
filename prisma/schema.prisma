@@ -88,6 +88,20 @@ enum DiscrepancyStatus {
   RETURNED_OR_WRITTEN_OFF
 }
 
+enum ExcessDecision {
+  NONE
+  PENDING
+  APPROVED_INTO_STOCK
+  RETURNED_TO_SUPPLIER
+}
+
+enum DefectDecision {
+  NONE
+  PENDING
+  RETURNED_TO_SUPPLIER
+  WRITTEN_OFF
+}
+
 enum AdjustmentType {
   ADJUSTMENT_IN
   ADJUSTMENT_OUT
@@ -380,6 +394,7 @@ model PurchaseRequest {
   id              String                @id @default(uuid())
   prNumber        String                @unique
   warehouseId     String
+  idempotencyKey  String?               @unique
   status          PurchaseRequestStatus @default(PENDING_APPROVAL)
   notes           String?
   requestedById   String
@@ -417,12 +432,14 @@ model PurchaseOrder {
   prId                 String?             @unique
   supplierId           String
   warehouseId          String
+  idempotencyKey       String?             @unique
   status               PurchaseOrderStatus @default(PENDING_APPROVAL)
   expectedDeliveryDate DateTime?
   totalAmount          Decimal             @db.Decimal(14, 2)
   createdById          String
   approvedById         String?
   approvedAt           DateTime?
+  rejectionReason      String?
   notes                String?
   createdAt            DateTime            @default(now())
   updatedAt            DateTime            @updatedAt
@@ -489,6 +506,8 @@ model GoodsReceiptItem {
   rejectedQty        Int               @default(0)
   excessQty          Int               @default(0)
   discrepancyStatus  DiscrepancyStatus @default(NONE)
+  excessDecision     ExcessDecision    @default(NONE)
+  defectDecision     DefectDecision    @default(NONE)
   discrepancyNotes   String?
   batchNumber        String?
   expiryDate         DateTime?
@@ -599,7 +618,10 @@ model StockTransfer {
   sourceWarehouseId      String
   destinationWarehouseId String
   idempotencyKey         String?        @unique
+  dispatchIdempotencyKey String?        @unique
+  receiveIdempotencyKey  String?        @unique
   status                 TransferStatus @default(REQUESTED)
+  rejectionReason        String?
   notes                  String?
   requestedById          String
   approvedById           String?
