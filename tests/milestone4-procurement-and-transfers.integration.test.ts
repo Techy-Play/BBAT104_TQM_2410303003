@@ -25,9 +25,7 @@ import {
   resolveStockTransferOp,
 } from "@/server/transfers";
 
-const hasDatabase = Boolean(process.env.DATABASE_URL);
-
-describe.skipIf(!hasDatabase)(
+describe(
   "Milestone 4 — Procurement, GRN, Global WAC & Warehouse Transfers Integration",
   () => {
     const createdProductIds: string[] = [];

@@ -81,7 +81,9 @@ TQM/Project/
    ```bash
    npm run typecheck
    npm run lint
-   npm run test
+   npm run test:unit         # 4 unit suites (no DB required)
+   npm run test:integration  # 6 PostgreSQL integration suites (requires seeded DB)
+   npm run test              # Full suite (10 files, 45 tests)
    npm run build
    npm run dev
    ```

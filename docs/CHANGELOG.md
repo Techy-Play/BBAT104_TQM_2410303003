@@ -2,6 +2,11 @@
 
 All notable milestones and verified changes are documented in this file.
 
+## [0.7.1] — CI Disposable PostgreSQL Service & Test Suite Separation (2026-12-11)
+### Fixed
+- **GitHub Actions CI (`.github/workflows/ci.yml`)**: Provisioned a disposable `postgres:16` service container (`stockflow_ci`) with health check, added `npx prisma migrate deploy`, `npm run prisma:seed`, and `npm run prisma:seed:benchmarks` prior to testing, and added `npm run build` verification.
+- **Explicit Unit vs. Integration Test Separation (`package.json`, `tests/*.integration.test.ts`)**: Added `"test:unit"` (4 pure unit suites) and `"test:integration"` (6 PostgreSQL suites) while keeping `"test"` (`vitest run`) covering all 45 tests; removed `describe.skipIf(!hasDatabase)` from Milestone 2–5 integration suites so database integration tests fail loudly if invoked without a database rather than silently skipping.
+
 ## [0.7.0] — Milestone 7: Auth Redirect Hardening, Responsive UI/Loader Fix & Documentation Release (2026-12-10)
 ### Fixed
 - **Auth.js Dynamic Origin Redirects** ([src/lib/redirect-url.ts](file:///c:/Users/Lokesh/Desktop/TQM/Project/src/lib/redirect-url.ts), [src/middleware.ts](file:///c:/Users/Lokesh/Desktop/TQM/Project/src/middleware.ts), [src/components/app-shell.tsx](file:///c:/Users/Lokesh/Desktop/TQM/Project/src/components/app-shell.tsx), [.env.example](file:///c:/Users/Lokesh/Desktop/TQM/Project/.env.example)): Diagnosed `reqWithEnvURL()` overriding `req.nextUrl` when `AUTH_URL`/`NEXTAUTH_URL` was set to `http://localhost:3000`; added `buildSameOriginRedirectUrl()` preserving incoming `host` / `x-forwarded-host` + `x-forwarded-proto`, updated `Sign Out` to avoid hardcoded origin redirects, preserved safe relative `callbackUrl` on login, and documented leaving `AUTH_URL` unset when `trustHost: true` is active.

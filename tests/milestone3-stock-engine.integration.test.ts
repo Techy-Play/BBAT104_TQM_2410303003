@@ -18,9 +18,7 @@ import {
   InsufficientStockError,
 } from "@/server/stock-engine";
 
-const hasDatabase = Boolean(process.env.DATABASE_URL);
-
-describe.skipIf(!hasDatabase)("Milestone 3 Phase 3B — Atomic Stock Engine, Concurrency & Reconciliation", () => {
+describe("Milestone 3 Phase 3B — Atomic Stock Engine, Concurrency & Reconciliation", () => {
   const createdProductIds: string[] = [];
   const createdIssueIds: string[] = [];
   const createdReturnIds: string[] = [];

@@ -16,9 +16,7 @@ import {
 } from "@/server/inventory-ops";
 import { DomainConflictError, InactiveEntityError } from "@/server/stock-engine";
 
-const hasDatabase = Boolean(process.env.DATABASE_URL);
-
-describe.skipIf(!hasDatabase)("Milestone 3 Phase 3C/3D — Catalog, Inactive Guards & Threshold Adjustments", () => {
+describe("Milestone 3 Phase 3C/3D — Catalog, Inactive Guards & Threshold Adjustments", () => {
   const createdProductIds: string[] = [];
   const createdSupplierIds: string[] = [];
   const createdAdjIds: string[] = [];

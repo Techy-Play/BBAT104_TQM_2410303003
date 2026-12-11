@@ -11,9 +11,7 @@ import {
   searchProductsOptimized,
 } from "@/server/search";
 
-const hasDatabase = Boolean(process.env.DATABASE_URL);
-
-describe.skipIf(!hasDatabase)(
+describe(
   "Milestone 5 — Q13 Search, Sorting, Quick Search & Isolated 1K/10K/25K Benchmarks",
   () => {
     const createdBenchmarkIds: string[] = [];

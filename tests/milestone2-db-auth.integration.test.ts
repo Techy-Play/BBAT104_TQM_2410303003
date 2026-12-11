@@ -4,9 +4,7 @@ import { DEMO_ACCOUNTS } from "@/lib/demo-accounts";
 import { prisma } from "@/lib/prisma";
 import { hasPermission, PERMISSIONS } from "@/lib/rbac";
 
-const hasDatabase = Boolean(process.env.DATABASE_URL);
-
-describe.skipIf(!hasDatabase)("Milestone 2 — Neon DB Seed, Schema Indexes & Revocation Integration", () => {
+describe("Milestone 2 — Neon DB Seed, Schema Indexes & Revocation Integration", () => {
   let tempUserId: string | null = null;
 
   afterAll(async () => {

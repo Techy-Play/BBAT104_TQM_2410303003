@@ -15,7 +15,9 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "tsx prisma/seed.ts",
     "prisma:seed:benchmarks": "tsx prisma/seed-benchmarks.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:unit": "vitest run --exclude \"**/*.integration.test.ts\"",
+    "test:integration": "vitest run .integration.test.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.6.0",
