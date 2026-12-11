@@ -1,5 +1,97 @@
 import { randomUUID } from "node:crypto";
-import type { Prisma, ReferenceDocType, StockMovementType } from "@prisma/client";
+import { Prisma, type ReferenceDocType, type StockMovementType } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+
+const TRANSIENT_PRISMA_CODES = new Set([
+  "P1001", // Can't reach database server
+  "P1008", // Operations timed out
+  "P1017", // Server closed connection
+  "P2024", // Timed out fetching connection from pool
+  "P2028", // Transaction API error (timeout / unable to start in maxWait)
+  "P2034", // Transaction failed due to write conflict / deadlock
+]);
+
+const RETRYABLE_DOC_NUMBER_FIELDS = [
+  "returnNumber",
+  "issueNumber",
+  "adjNumber",
+  "movementNumber",
+] as const;
+
+export function isTransientTransactionError(error: unknown): boolean {
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    if (TRANSIENT_PRISMA_CODES.has(error.code)) {
+      return true;
+    }
+    const msg = error.message.toLowerCase();
+    return msg.includes("40001") || msg.includes("40p01") || msg.includes("deadlock");
+  }
+  if (error instanceof Error) {
+    const msg = error.message.toLowerCase();
+    return (
+      msg.includes("transaction already closed") ||
+      msg.includes("unable to start a transaction in the given time") ||
+      msg.includes("timed out fetching a new connection from the connection pool")
+    );
+  }
+  return false;
+}
+
+function isRetryableDocNumberCollision(error: unknown): boolean {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") {
+    return false;
+  }
+  const target = Array.isArray(error.meta?.target)
+    ? error.meta.target.map(String)
+    : [String(error.meta?.target ?? "")];
+  return RETRYABLE_DOC_NUMBER_FIELDS.some((field) =>
+    target.some((entry) => entry.includes(field)),
+  );
+}
+
+/**
+ * Executes an interactive Prisma transaction with generous Serverless/Neon latency
+ * timeouts and bounded pre-commit retry strictly for transient pooler/transaction
+ * start errors or generated document-number collisions. Domain, validation, RBAC,
+ * insufficient stock, and idempotency errors fail immediately without retry.
+ */
+export async function runStockTransaction<T>(
+  fn: (tx: Prisma.TransactionClient) => Promise<T>,
+  options?: {
+    maxWait?: number;
+    timeout?: number;
+    maxAttempts?: number;
+    runTx?: <R>(
+      cb: (tx: Prisma.TransactionClient) => Promise<R>,
+      txOpts: { maxWait: number; timeout: number },
+    ) => Promise<R>;
+  },
+): Promise<T> {
+  const maxWait = options?.maxWait ?? 10_000;
+  const timeout = options?.timeout ?? 20_000;
+  const maxAttempts = Math.max(1, options?.maxAttempts ?? 3);
+  const executeTx =
+    options?.runTx ??
+    (<R>(cb: (tx: Prisma.TransactionClient) => Promise<R>, txOpts: { maxWait: number; timeout: number }) =>
+      prisma.$transaction(cb, txOpts));
+
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await executeTx(fn, { maxWait, timeout });
+    } catch (error) {
+      lastError = error;
+      const retryable =
+        attempt < maxAttempts &&
+        (isTransientTransactionError(error) || isRetryableDocNumberCollision(error));
+      if (!retryable) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, attempt * 75));
+    }
+  }
+  throw lastError;
+}
 
 export class InsufficientStockError extends Error {
   constructor(message: string) {

@@ -10,8 +10,9 @@ import {
   RotateCcw,
   ShieldAlert,
   SlidersHorizontal,
+  X,
 } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAppUi } from "@/components/providers";
 import { LoadingButton } from "@/components/ui/loading";
 import type { ReconciliationSummary } from "@/server/reconciliation";
@@ -39,6 +40,7 @@ export interface IssueRow {
   recipientName: string | null;
   status: "PENDING_APPROVAL" | "COMPLETED" | "REJECTED";
   requiresApproval: boolean;
+  rejectionReason: string | null;
   totalQty: number;
   totalEstimatedValue: number;
   issuedAt: string;
@@ -160,6 +162,9 @@ export function InventoryWorkspace({
   const [reconcileResult, setReconcileResult] = useState<ReconciliationSummary | null>(null);
   const [reconciling, setReconciling] = useState(false);
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
+  const [rejectTargetIssue, setRejectTargetIssue] = useState<IssueRow | null>(null);
+  const [rejectReasonText, setRejectReasonText] = useState("");
+  const [rejectReasonError, setRejectReasonError] = useState<string | null>(null);
 
   // Issue form
   const [issueWhId, setIssueWhId] = useState(warehouses[0]?.id ?? "");
@@ -267,18 +272,41 @@ export function InventoryWorkspace({
     }
   }
 
-  async function handleResolveIssue(id: string, decision: "APPROVE" | "REJECT") {
+  useEffect(() => {
+    if (!rejectTargetIssue) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape" && !busyActionId) {
+        setRejectTargetIssue(null);
+        setRejectReasonError(null);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [rejectTargetIssue, busyActionId]);
+
+  async function handleResolveIssue(
+    id: string,
+    decision: "APPROVE" | "REJECT",
+    rejectionReason?: string,
+  ): Promise<boolean> {
     setBusyActionId(id);
     try {
       const res = await fetch(`/api/inventory/issues/${id}/resolve`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decision }),
+        body: JSON.stringify(
+          decision === "REJECT" ? { decision, rejectionReason } : { decision },
+        ),
       });
       const data = await res.json();
       if (!res.ok) {
-        pushToast({ type: "error", title: "Action rejected", message: data.error });
-        return;
+        const msg =
+          data.details?.rejectionReason?.[0] ?? data.error ?? "Failed to update issue.";
+        if (decision === "REJECT") {
+          setRejectReasonError(msg);
+        }
+        pushToast({ type: "error", title: "Action rejected", message: msg });
+        return false;
       }
       pushToast({
         type: "success",
@@ -286,8 +314,40 @@ export function InventoryWorkspace({
         message: data.issue.issueNumber,
       });
       await reloadAll();
+      return true;
+    } catch {
+      const msg = "Network error while updating material issue.";
+      if (decision === "REJECT") {
+        setRejectReasonError(msg);
+      }
+      pushToast({ type: "error", title: "Network error", message: msg });
+      return false;
     } finally {
       setBusyActionId(null);
+    }
+  }
+
+  function openRejectIssueDialog(issue: IssueRow) {
+    setRejectTargetIssue(issue);
+    setRejectReasonText("");
+    setRejectReasonError(null);
+  }
+
+  async function handleConfirmRejectIssue(e: React.FormEvent) {
+    e.preventDefault();
+    if (!rejectTargetIssue) return;
+
+    const trimmed = rejectReasonText.trim();
+    if (trimmed.length < 5) {
+      setRejectReasonError("Enter a meaningful rejection reason (at least 5 characters).");
+      return;
+    }
+
+    setRejectReasonError(null);
+    const ok = await handleResolveIssue(rejectTargetIssue.id, "REJECT", trimmed);
+    if (ok) {
+      setRejectTargetIssue(null);
+      setRejectReasonText("");
     }
   }
 
@@ -656,7 +716,7 @@ export function InventoryWorkspace({
                                     type="button"
                                     loading={busyActionId === iss.id}
                                     loadingText="..."
-                                    onClick={() => void handleResolveIssue(iss.id, "REJECT")}
+                                    onClick={() => openRejectIssueDialog(iss)}
                                     className="rounded bg-rose-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
                                   >
                                     Reject
@@ -670,9 +730,19 @@ export function InventoryWorkspace({
                                 </span>
                               )
                             ) : (
-                              <span className="text-[11px] text-slate-500">
-                                {iss.approvedBy ? `By ${iss.approvedBy.name}` : "Auto-posted"}
-                              </span>
+                              <div className="space-y-0.5 text-[11px] text-slate-500">
+                                <div>
+                                  {iss.approvedBy ? `By ${iss.approvedBy.name}` : "Auto-posted"}
+                                </div>
+                                {iss.status === "REJECTED" && iss.rejectionReason && (
+                                  <div
+                                    className="max-w-[220px] break-words text-rose-600 dark:text-rose-400"
+                                    title={iss.rejectionReason}
+                                  >
+                                    Reason: {iss.rejectionReason}
+                                  </div>
+                                )}
+                              </div>
                             )}
                           </td>
                         </tr>
@@ -1188,6 +1258,101 @@ export function InventoryWorkspace({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {rejectTargetIssue && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reject-issue-dialog-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs"
+        >
+          <form
+            onSubmit={handleConfirmRejectIssue}
+            className="w-full max-w-md space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3
+                  id="reject-issue-dialog-title"
+                  className="text-sm font-semibold text-slate-900 dark:text-slate-100"
+                >
+                  Confirm Material Issue Rejection
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  Rejecting <span className="font-mono font-semibold">{rejectTargetIssue.issueNumber}</span>{" "}
+                  for {rejectTargetIssue.recipientDepartment} ({rejectTargetIssue.totalQty} units). No stock will
+                  be deducted.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={busyActionId === rejectTargetIssue.id}
+                onClick={() => {
+                  setRejectTargetIssue(null);
+                  setRejectReasonError(null);
+                }}
+                aria-label="Close rejection confirmation dialog"
+                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50 dark:hover:bg-slate-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div>
+              <label
+                htmlFor="issue-rejection-reason"
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+              >
+                Rejection Reason *
+              </label>
+              <textarea
+                id="issue-rejection-reason"
+                rows={3}
+                required
+                minLength={5}
+                maxLength={300}
+                autoFocus
+                value={rejectReasonText}
+                onChange={(e) => {
+                  setRejectReasonText(e.target.value);
+                  if (rejectReasonError && e.target.value.trim().length >= 5) {
+                    setRejectReasonError(null);
+                  }
+                }}
+                placeholder="Explain why this material issue request cannot be approved (min. 5 characters)..."
+                className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-2 text-xs focus:border-rose-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950"
+              />
+              {rejectReasonError && (
+                <p className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                  {rejectReasonError}
+                </p>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={busyActionId === rejectTargetIssue.id}
+                onClick={() => {
+                  setRejectTargetIssue(null);
+                  setRejectReasonError(null);
+                }}
+                className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <LoadingButton
+                type="submit"
+                loading={busyActionId === rejectTargetIssue.id}
+                loadingText="Rejecting..."
+                className="rounded-md bg-rose-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-rose-700"
+              >
+                Confirm Rejection
+              </LoadingButton>
+            </div>
+          </form>
         </div>
       )}
     </div>

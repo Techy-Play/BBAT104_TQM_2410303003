@@ -14,6 +14,7 @@ import {
 } from "recharts";
 import { EmptyState } from "@/components/ui/loading";
 import type { DashboardAnalyticsPayload } from "@/server/analytics";
+import { FormattedDateTime } from "@/components/ui/formatted-date";
 
 export function DashboardAnalytics({
   analytics,
@@ -290,7 +291,7 @@ export function DashboardAnalytics({
                       <div className="text-slate-500">{m.performedByName}</div>
                     </td>
                     <td className="px-3 py-2 text-[11px] text-slate-500">
-                      {new Date(m.createdAt).toLocaleString()}
+                      <FormattedDateTime value={m.createdAt} />
                     </td>
                   </tr>
                 ))}

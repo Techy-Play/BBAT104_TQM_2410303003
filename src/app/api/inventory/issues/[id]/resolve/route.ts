@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { PERMISSIONS } from "@/lib/rbac";
-import { handleApiError, resolveDecisionSchema } from "@/lib/validations";
+import { handleApiError, resolveMaterialIssueSchema } from "@/lib/validations";
 import { resolveMaterialIssueOp } from "@/server/inventory-ops";
 
 export async function POST(
@@ -15,7 +15,7 @@ export async function POST(
 
     const { id } = await context.params;
     const body = await request.json();
-    const parsed = resolveDecisionSchema.parse(body);
+    const parsed = resolveMaterialIssueSchema.parse(body);
 
     const resolved = await resolveMaterialIssueOp(
       actor,

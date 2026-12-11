@@ -1,12 +1,14 @@
 import { Prisma, type AdjustmentType, type Role, type StockMovementType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { assertNotSelfApproval, ForbiddenError } from "@/lib/rbac";
+import { ValidationError } from "@/lib/validations";
 import {
   applyStockMovements,
   DomainConflictError,
   DuplicateIdempotencyError,
   generateDocumentNumber,
   InactiveEntityError,
+  runStockTransaction,
 } from "@/server/stock-engine";
 
 export interface IssueLineInput {
@@ -121,10 +123,9 @@ export async function createMaterialIssueOp(
     totalQty > settings.issueQtyThreshold ||
     totalEstimatedValue > Number(settings.issueValueThreshold);
 
-  const issueNumber = generateDocumentNumber("ISS");
-
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await runStockTransaction(async (tx) => {
+      const issueNumber = generateDocumentNumber("ISS");
       const created = await tx.materialIssue.create({
         data: {
           issueNumber,
@@ -236,14 +237,21 @@ export async function resolveMaterialIssueOp(
   assertNotSelfApproval(issue.issuedById, actor.id);
 
   if (decision === "REJECT") {
-    return prisma.$transaction(async (tx) => {
+    const trimmedReason = rejectionReason?.trim() ?? "";
+    if (trimmedReason.length < 5) {
+      throw new ValidationError(
+        "Provide a meaningful rejection reason (at least 5 characters) when rejecting a material issue.",
+      );
+    }
+
+    return runStockTransaction(async (tx) => {
       const guard = await tx.materialIssue.updateMany({
         where: { id: issueId, status: "PENDING_APPROVAL" },
         data: {
           status: "REJECTED",
           approvedById: actor.id,
           approvedAt: new Date(),
-          rejectionReason: rejectionReason ?? "Rejected by approver",
+          rejectionReason: trimmedReason,
         },
       });
       if (guard.count === 0) {
@@ -256,7 +264,7 @@ export async function resolveMaterialIssueOp(
           entityId: issueId,
           action: "ISSUE_REJECTED",
           actorId: actor.id,
-          reason: rejectionReason ?? "Rejected by approver",
+          reason: `Rejected ${issue.issueNumber}: ${trimmedReason}`,
         },
       });
 
@@ -276,7 +284,7 @@ export async function resolveMaterialIssueOp(
     }
   }
 
-  return prisma.$transaction(async (tx) => {
+  return runStockTransaction(async (tx) => {
     const guard = await tx.materialIssue.updateMany({
       where: { id: issueId, status: "PENDING_APPROVAL" },
       data: {
@@ -326,6 +334,13 @@ export async function resolveMaterialIssueOp(
 export async function createMaterialReturnOp(
   actor: { id: string; role: Role },
   input: CreateMaterialReturnInput,
+  txOptions?: {
+    maxAttempts?: number;
+    runTx?: <R>(
+      cb: (tx: Prisma.TransactionClient) => Promise<R>,
+      txOpts: { maxWait: number; timeout: number },
+    ) => Promise<R>;
+  },
 ) {
   const existingByKey = await prisma.materialReturn.findUnique({
     where: { idempotencyKey: input.idempotencyKey },
@@ -339,27 +354,35 @@ export async function createMaterialReturnOp(
     );
   }
 
-  const issue = await prisma.materialIssue.findUnique({
-    where: { id: input.issueId },
-    select: { id: true, issueNumber: true, warehouseId: true, status: true },
-  });
-
-  if (!issue) {
-    throw new DomainConflictError("Referenced material issue not found.");
-  }
-  if (issue.status !== "COMPLETED") {
-    throw new DomainConflictError(
-      `Cannot return items against issue ${issue.issueNumber} in status ${issue.status}.`,
-    );
-  }
-
-  const returnNumber = generateDocumentNumber("RET");
-
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await runStockTransaction(async (tx) => {
+      const issue = await tx.materialIssue.findUnique({
+        where: { id: input.issueId },
+        select: { id: true, issueNumber: true, warehouseId: true, status: true },
+      });
+
+      if (!issue) {
+        throw new DomainConflictError("Referenced material issue not found.");
+      }
+      if (issue.status !== "COMPLETED") {
+        throw new DomainConflictError(
+          `Cannot return items against issue ${issue.issueNumber} in status ${issue.status}.`,
+        );
+      }
+
+      const returnNumber = generateDocumentNumber("RET");
       const sortedLines = [...input.items].sort((a, b) =>
         a.issueItemId.localeCompare(b.issueItemId),
       );
+      const seenItemIds = new Set<string>();
+      for (const line of sortedLines) {
+        if (seenItemIds.has(line.issueItemId)) {
+          throw new DomainConflictError(
+            "Duplicate issue item lines are not allowed in a single material return.",
+          );
+        }
+        seenItemIds.add(line.issueItemId);
+      }
       const lockedItems = new Map<
         string,
         { id: string; productId: string; issuedQty: number; returnedQty: number; unitCost: Prisma.Decimal }
@@ -460,7 +483,7 @@ export async function createMaterialReturnOp(
       });
 
       return createdReturn;
-    });
+    }, txOptions);
   } catch (err) {
     if (isUniqueConstraintError(err, "idempotencyKey")) {
       const dupe = await prisma.materialReturn.findUnique({
@@ -529,10 +552,9 @@ export async function createStockAdjustmentOp(
     input.quantity > settings.adjustmentQtyThreshold ||
     estimatedValue > Number(settings.adjustmentValueThreshold);
 
-  const adjNumber = generateDocumentNumber("ADJ");
-
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await runStockTransaction(async (tx) => {
+      const adjNumber = generateDocumentNumber("ADJ");
       const adj = await tx.stockAdjustment.create({
         data: {
           adjNumber,
@@ -620,7 +642,7 @@ export async function resolveStockAdjustmentOp(
   }
 
   if (decision === "REJECT") {
-    return prisma.$transaction(async (tx) => {
+    return runStockTransaction(async (tx) => {
       const guard = await tx.stockAdjustment.updateMany({
         where: { id: adjId, status: "PENDING" },
         data: {
@@ -656,7 +678,7 @@ export async function resolveStockAdjustmentOp(
   };
   const mapping = movementMap[adj.type];
 
-  return prisma.$transaction(async (tx) => {
+  return runStockTransaction(async (tx) => {
     const guard = await tx.stockAdjustment.updateMany({
       where: { id: adjId, status: "PENDING" },
       data: {

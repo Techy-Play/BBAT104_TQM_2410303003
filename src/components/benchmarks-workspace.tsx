@@ -14,7 +14,9 @@ import {
   YAxis,
 } from "recharts";
 import { useAppUi } from "@/components/providers";
+import { FormattedDateTime } from "@/components/ui/formatted-date";
 import { EmptyState, InlineErrorState, LoadingButton } from "@/components/ui/loading";
+import { formatInteger } from "@/lib/format";
 import type { PostgresPlanSummary } from "@/lib/explain-plan";
 
 export interface BenchmarkRunRow {
@@ -97,8 +99,8 @@ export function BenchmarksWorkspace({
       setDatasets((prev) => ({ ...prev, [size]: data.rowCount }));
       pushToast({
         type: "success",
-        title: `Dataset ${size.toLocaleString()} ready`,
-        message: `${data.rowCount.toLocaleString()} isolated rows verified.`,
+        title: `Dataset ${formatInteger(size)} ready`,
+        message: `${formatInteger(data.rowCount)} isolated rows verified.`,
       });
     } catch {
       pushToast({ type: "error", title: "Network error", message: "Failed to seed dataset." });
@@ -228,10 +230,10 @@ export function BenchmarksWorkspace({
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 items-center gap-1.5 font-semibold">
                     <Database className="h-3.5 w-3.5 shrink-0 text-blue-600" />
-                    <span className="truncate">{size.toLocaleString()} Row Table</span>
+                    <span className="truncate">{formatInteger(size)} Row Table</span>
                   </div>
                   <div className="mt-0.5 truncate font-mono text-[11px] text-slate-500">
-                    {count.toLocaleString()} / {size.toLocaleString()} seeded
+                    {formatInteger(count)} / {formatInteger(size)} seeded
                   </div>
                 </div>
                 {ready ? (
@@ -482,7 +484,7 @@ export function BenchmarksWorkspace({
                   <tr key={r.id}>
                     <td className="px-3 py-2.5">
                       <div className="font-mono font-semibold">
-                        {r.datasetSize.toLocaleString()} rows
+                        {formatInteger(r.datasetSize)} rows
                       </div>
                       <span
                         className={`mt-0.5 inline-block rounded px-1.5 py-0.5 font-mono text-[10px] font-medium ${
@@ -510,7 +512,9 @@ export function BenchmarksWorkspace({
                     </td>
                     <td className="px-3 py-2.5 text-[11px] text-slate-500">
                       <div>{r.executedBy.name}</div>
-                      <div>{new Date(r.createdAt).toLocaleString()}</div>
+                      <div>
+                        <FormattedDateTime value={r.createdAt} />
+                      </div>
                     </td>
                   </tr>
                 ))

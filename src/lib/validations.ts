@@ -42,9 +42,28 @@ export function jsonError(message: string, status = 400, details?: unknown): Nex
   );
 }
 
+export class ValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ValidationError";
+  }
+}
+
+const TRANSIENT_DB_ERROR_CODES = new Set([
+  "P1001",
+  "P1008",
+  "P1017",
+  "P2024",
+  "P2028",
+  "P2034",
+]);
+
 export function handleApiError(error: unknown): NextResponse {
   if (error instanceof z.ZodError) {
     return jsonError("Validation failed.", 400, error.flatten().fieldErrors);
+  }
+  if (error instanceof Error && error.name === "ValidationError") {
+    return jsonError(error.message, 400);
   }
   if (error instanceof Error && error.name === "AuthError") {
     return jsonError(error.message, 401);
@@ -65,6 +84,16 @@ export function handleApiError(error: unknown): NextResponse {
   }
   if (error instanceof Error && error.name === "InactiveEntityError") {
     return jsonError(error.message, 400);
+  }
+
+  const errCode =
+    error instanceof Error && "code" in error ? String((error as { code?: unknown }).code ?? "") : "";
+  if (TRANSIENT_DB_ERROR_CODES.has(errCode)) {
+    console.error("[API_TRANSIENT_DB_ERROR]", error);
+    return jsonError(
+      "Database transaction timed out or connection pool was busy. No stock was modified; please retry.",
+      503,
+    );
   }
 
   console.error("[API_ERROR]", error);
@@ -152,6 +181,24 @@ export const resolveDecisionSchema = z.object({
   decision: z.enum(["APPROVE", "REJECT"]),
   rejectionReason: z.string().trim().max(300).optional(),
 });
+
+export const resolveMaterialIssueSchema = z
+  .object({
+    decision: z.enum(["APPROVE", "REJECT"]),
+    rejectionReason: z.string().trim().max(300).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.decision === "REJECT") {
+      const reason = data.rejectionReason?.trim() ?? "";
+      if (reason.length < 5) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["rejectionReason"],
+          message: "Provide a meaningful rejection reason (at least 5 characters).",
+        });
+      }
+    }
+  });
 
 export const createMaterialReturnSchema = z.object({
   issueId: z.string().uuid("Select a valid completed material issue."),

@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { SelfApprovalError } from "@/lib/rbac";
+import { ValidationError } from "@/lib/validations";
 import {
   createMaterialIssueOp,
   createMaterialReturnOp,
@@ -560,5 +562,166 @@ describe("Milestone 3 Phase 3B — Atomic Stock Engine, Concurrency & Reconcilia
     ]) {
       expect(recon.movementTypeBreakdown[movType]).toBeDefined();
     }
+  });
+
+  it("rolls back atomic return tx on P2028 without partial stock writes, recovers on retry, and blocks duplicates (DEF-01)", async () => {
+    const prod = await createTestProduct({ openingQty: 20 });
+
+    const issue = await createMaterialIssueOp(skUser, {
+      warehouseId: whMainId,
+      recipientDepartment: "Maintenance",
+      idempotencyKey: randomUUID(),
+      items: [{ productId: prod.id, issuedQty: 5 }],
+    });
+    createdIssueIds.push(issue.id);
+    const issueItemId = issue.items[0]!.id;
+
+    // 1. Exhausted P2028 inside a real PostgreSQL tx rolls back all writes and throws cleanly
+    const failedKey = randomUUID();
+    await expect(
+      createMaterialReturnOp(
+        skUser,
+        {
+          issueId: issue.id,
+          idempotencyKey: failedKey,
+          reason: "Simulated exhausted timeout",
+          items: [{ issueItemId, returnQty: 2 }],
+        },
+        {
+          maxAttempts: 1,
+          runTx: async (cb, txOpts) =>
+            prisma.$transaction(async (tx) => {
+              await cb(tx);
+              throw new Prisma.PrismaClientKnownRequestError(
+                "Transaction already closed: timeout exceeded",
+                { code: "P2028", clientVersion: "6.6.0" },
+              );
+            }, txOpts),
+        },
+      ),
+    ).rejects.toThrow("Transaction already closed");
+
+    const balAfterRollback = await prisma.stockBalance.findUniqueOrThrow({
+      where: { productId_warehouseId: { productId: prod.id, warehouseId: whMainId } },
+    });
+    expect(balAfterRollback.quantityOnHand).toBe(15);
+    expect(
+      await prisma.materialReturn.findUnique({ where: { idempotencyKey: failedKey } }),
+    ).toBeNull();
+
+    // 2. First attempt hits P2028 after running inside real tx; retry succeeds cleanly once
+    const recoveredKey = randomUUID();
+    let txAttempt = 0;
+    const ret = await createMaterialReturnOp(
+      skUser,
+      {
+        issueId: issue.id,
+        idempotencyKey: recoveredKey,
+        reason: "Surplus recovered after transient timeout",
+        items: [{ issueItemId, returnQty: 3 }],
+      },
+      {
+        maxAttempts: 2,
+        runTx: async (cb, txOpts) => {
+          txAttempt += 1;
+          return prisma.$transaction(async (tx) => {
+            const result = await cb(tx);
+            if (txAttempt === 1) {
+              throw new Prisma.PrismaClientKnownRequestError(
+                "Transaction already closed: transient error",
+                { code: "P2028", clientVersion: "6.6.0" },
+              );
+            }
+            return result;
+          }, txOpts);
+        },
+      },
+    );
+    createdReturnIds.push(ret.id);
+    expect(txAttempt).toBe(2);
+
+    const balAfterRecover = await prisma.stockBalance.findUniqueOrThrow({
+      where: { productId_warehouseId: { productId: prod.id, warehouseId: whMainId } },
+    });
+    expect(balAfterRecover.quantityOnHand).toBe(18);
+
+    // 3. Duplicate submission with same idempotencyKey is rejected
+    await expect(
+      createMaterialReturnOp(skUser, {
+        issueId: issue.id,
+        idempotencyKey: recoveredKey,
+        reason: "Duplicate retry",
+        items: [{ issueItemId, returnQty: 1 }],
+      }),
+    ).rejects.toThrow(DuplicateIdempotencyError);
+
+    // 4. Duplicate issueItemId lines in one return are rejected before updating returnedQty
+    await expect(
+      createMaterialReturnOp(skUser, {
+        issueId: issue.id,
+        idempotencyKey: randomUUID(),
+        reason: "Duplicate line payload",
+        items: [
+          { issueItemId, returnQty: 1 },
+          { issueItemId, returnQty: 1 },
+        ],
+      }),
+    ).rejects.toThrow(DomainConflictError);
+
+    const recon = await runStockReconciliation();
+    expect(recon.isReconciled).toBe(true);
+    expect(recon.discrepancyCount).toBe(0);
+  });
+
+  it("enforces meaningful rejection reasons, audit persistence, and no-self-approval on issue rejection (OBS-01)", async () => {
+    const prod = await createTestProduct({ openingQty: 50 });
+
+    const largeIssue = await createMaterialIssueOp(skUser, {
+      warehouseId: whMainId,
+      recipientDepartment: "Assembly",
+      idempotencyKey: randomUUID(),
+      items: [{ productId: prod.id, issuedQty: 30 }],
+    });
+    createdIssueIds.push(largeIssue.id);
+    expect(largeIssue.status).toBe("PENDING_APPROVAL");
+
+    // Self-rejection blocked
+    await expect(
+      resolveMaterialIssueOp(skUser, largeIssue.id, "REJECT", "Valid self rejection reason"),
+    ).rejects.toThrow(SelfApprovalError);
+
+    // Missing / blank / too-short rejection reason blocked
+    await expect(
+      resolveMaterialIssueOp(imUser, largeIssue.id, "REJECT"),
+    ).rejects.toThrow(ValidationError);
+    await expect(
+      resolveMaterialIssueOp(imUser, largeIssue.id, "REJECT", "  no "),
+    ).rejects.toThrow(ValidationError);
+
+    const stillPending = await prisma.materialIssue.findUniqueOrThrow({
+      where: { id: largeIssue.id },
+    });
+    expect(stillPending.status).toBe("PENDING_APPROVAL");
+
+    // Valid meaningful reason succeeds and persists on issue + AuditLog
+    const rejectionText = "Requested quantity exceeds monthly assembly allocation";
+    const rejected = await resolveMaterialIssueOp(imUser, largeIssue.id, "REJECT", rejectionText);
+    expect(rejected.status).toBe("REJECTED");
+    expect(rejected.rejectionReason).toBe(rejectionText);
+
+    const audit = await prisma.auditLog.findFirstOrThrow({
+      where: {
+        entityType: "MaterialIssue",
+        entityId: largeIssue.id,
+        action: "ISSUE_REJECTED",
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(audit.reason).toContain(rejectionText);
+
+    const bal = await prisma.stockBalance.findUniqueOrThrow({
+      where: { productId_warehouseId: { productId: prod.id, warehouseId: whMainId } },
+    });
+    expect(bal.quantityOnHand).toBe(50);
   });
 });

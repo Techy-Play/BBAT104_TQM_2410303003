@@ -112,6 +112,7 @@ export default async function InventoryPage() {
     recipientName: i.recipientName,
     status: i.status,
     requiresApproval: i.requiresApproval,
+    rejectionReason: i.rejectionReason,
     totalQty: i.totalQty,
     totalEstimatedValue: Number(i.totalEstimatedValue),
     issuedAt: i.issuedAt.toISOString(),
