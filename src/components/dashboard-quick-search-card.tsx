@@ -10,12 +10,12 @@ export function DashboardQuickSearchCard() {
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-900 dark:bg-blue-950/30">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--card)] p-4">
       <div>
-        <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+        <h2 className="text-sm font-semibold text-[var(--foreground)]">
           Q13 Global Quick Search
         </h2>
-        <p className="text-xs text-slate-600 dark:text-slate-400">
+        <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
           Instantly search products (name, SKU, barcode), suppliers, POs, GRNs, and transfers with
           real millisecond DB/API/Client timing telemetry.
         </p>
@@ -23,11 +23,11 @@ export function DashboardQuickSearchCard() {
       <button
         type="button"
         onClick={openGlobalSearch}
-        className="inline-flex items-center gap-2 rounded-md border border-blue-300 bg-white px-4 py-2 text-xs font-medium text-blue-700 shadow-xs hover:bg-blue-50 dark:border-blue-800 dark:bg-slate-900 dark:text-blue-300"
+        className="inline-flex items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--secondary)] px-3.5 py-2 text-xs font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
       >
         <Search className="h-3.5 w-3.5" />
         <span>Launch Quick Search</span>
-        <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] dark:border-slate-700 dark:bg-slate-800">
+        <kbd className="rounded border border-[var(--border)] bg-[var(--background)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--muted-foreground)]">
           Ctrl+K
         </kbd>
       </button>

@@ -275,22 +275,22 @@ export function WarehousesWorkspace({
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-zinc-200 bg-white p-5 dark:border-[#292929] dark:bg-[#141414]">
         <div>
-          <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+          <h1 className="text-lg font-semibold text-zinc-900 dark:text-[#F5F5F5]">
             Warehouses &amp; Inter-Warehouse Transfers
           </h1>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-[#A3A3A3]">
             4-stage transfer lifecycle (Requested → Approved → Dispatched In-Transit → Destination
             Receipt) with separate On-Hand vs. In-Transit valuation tracking.
           </p>
         </div>
 
-        <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-xs dark:border-blue-900 dark:bg-blue-950/60">
-          <div className="font-medium text-blue-900 dark:text-blue-200">
+        <div className="rounded-lg border border-[var(--border)] bg-[var(--secondary)] px-4 py-2 text-xs">
+          <div className="font-medium text-sky-700 dark:text-sky-300">
             Active In-Transit Stock (DEC-17)
           </div>
-          <div className="font-mono text-sm font-semibold text-blue-700 dark:text-blue-300">
+          <div className="font-mono text-sm font-semibold text-sky-600 dark:text-sky-400">
             {inTransitUnits} units ({currencySymbol}
             {inTransitValuation.toLocaleString("en-IN", { maximumFractionDigits: 0 })})
           </div>
@@ -302,17 +302,17 @@ export function WarehousesWorkspace({
         {warehouses.map((w) => (
           <div
             key={w.id}
-            className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+            className="rounded-lg border border-zinc-200 bg-white p-5 dark:border-[#292929] dark:bg-[#141414]"
           >
             <div className="flex items-center justify-between">
-              <span className="font-mono text-xs font-semibold text-blue-600">{w.code}</span>
-              <Building2 className="h-4 w-4 text-slate-400" />
+              <span className="font-mono text-xs font-semibold text-[var(--foreground)]">{w.code}</span>
+              <Building2 className="h-4 w-4 text-zinc-400" />
             </div>
             <h2 className="mt-1 text-sm font-semibold">{w.name}</h2>
-            <p className="mt-0.5 text-[11px] text-slate-500">{w.address ?? "Active facility"}</p>
-            <div className="mt-3 flex items-baseline justify-between border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
+            <p className="mt-0.5 text-[11px] text-zinc-500">{w.address ?? "Active facility"}</p>
+            <div className="mt-3 flex items-baseline justify-between border-t border-zinc-100 pt-3 text-xs dark:border-[#292929]">
               <span className="font-mono font-semibold">{w.onHandUnits} units</span>
-              <span className="font-mono text-slate-600 dark:text-slate-300">
+              <span className="font-mono text-zinc-600 dark:text-[#A3A3A3]">
                 {currencySymbol}
                 {w.onHandValuation.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
               </span>
@@ -321,7 +321,7 @@ export function WarehousesWorkspace({
               {w.locations.map((loc) => (
                 <span
                   key={loc.id}
-                  className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                  className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] text-zinc-600 dark:bg-[#1B1B1B] dark:text-[#A3A3A3]"
                 >
                   {loc.code}
                 </span>
@@ -335,10 +335,10 @@ export function WarehousesWorkspace({
         {canRequest && (
           <form
             onSubmit={handleCreateTransfer}
-            className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 lg:col-span-4 dark:border-slate-800 dark:bg-slate-900"
+            className="space-y-3 rounded-lg border border-zinc-200 bg-white p-5 lg:col-span-4 dark:border-[#292929] dark:bg-[#141414]"
           >
             <div className="flex items-center gap-2">
-              <Truck className="h-4 w-4 text-blue-600" />
+              <Truck className="h-4 w-4 text-[var(--foreground)]" />
               <h2 className="text-sm font-semibold">Request Stock Transfer</h2>
             </div>
 
@@ -347,7 +347,7 @@ export function WarehousesWorkspace({
               <select
                 value={sourceWhId}
                 onChange={(e) => setSourceWhId(e.target.value)}
-                className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
               >
                 {warehouses.map((w) => (
                   <option key={w.id} value={w.id}>
@@ -361,7 +361,7 @@ export function WarehousesWorkspace({
               <select
                 value={destWhId}
                 onChange={(e) => setDestWhId(e.target.value)}
-                className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
               >
                 {warehouses.map((w) => (
                   <option key={w.id} value={w.id}>
@@ -375,7 +375,7 @@ export function WarehousesWorkspace({
               <select
                 value={prodId}
                 onChange={(e) => setProdId(e.target.value)}
-                className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
               >
                 {activeProducts.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -392,7 +392,7 @@ export function WarehousesWorkspace({
                 required
                 value={qty}
                 onChange={(e) => setQty(e.target.value)}
-                className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
               />
             </div>
             <div>
@@ -402,7 +402,7 @@ export function WarehousesWorkspace({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Branch stock balancing"
-                className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
               />
             </div>
 
@@ -410,7 +410,7 @@ export function WarehousesWorkspace({
               type="submit"
               loading={creating}
               loadingText="Submitting..."
-              className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
+              className="w-full rounded-md bg-[var(--primary)] px-4 py-2 text-xs font-medium text-[var(--primary-foreground)] hover:opacity-90"
             >
               Submit Transfer Request
             </LoadingButton>
@@ -418,14 +418,14 @@ export function WarehousesWorkspace({
         )}
 
         <div
-          className={`rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 ${
+          className={`rounded-lg border border-zinc-200 bg-white p-5 dark:border-[#292929] dark:bg-[#141414] ${
             canRequest ? "lg:col-span-8" : "lg:col-span-12"
           }`}
         >
           <h2 className="text-sm font-semibold">Transfer Lifecycle Queue</h2>
           <div className="mt-3 overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
-              <thead className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+              <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-[#292929] dark:bg-[#1B1B1B] dark:text-[#A3A3A3]">
                 <tr>
                   <th className="px-3 py-2">Transfer #</th>
                   <th className="px-3 py-2">Route &amp; Items</th>
@@ -433,10 +433,10 @@ export function WarehousesWorkspace({
                   <th className="px-3 py-2 text-right">Workflow Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+              <tbody className="divide-y divide-zinc-200 dark:divide-[#292929]">
                 {transfers.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="px-3 py-6 text-center text-slate-500">
+                    <td colSpan={4} className="px-3 py-6 text-center text-zinc-500">
                       No warehouse transfers recorded yet.
                     </td>
                   </tr>
@@ -450,7 +450,7 @@ export function WarehousesWorkspace({
                       <tr key={t.id}>
                         <td className="px-3 py-2.5 align-top">
                           <div className="font-mono font-semibold">{t.transferNumber}</div>
-                          <div className="text-[11px] text-slate-500">
+                          <div className="text-[11px] text-zinc-500">
                             By {t.requestedBy.name}
                           </div>
                         </td>
@@ -461,7 +461,7 @@ export function WarehousesWorkspace({
                             <span>{t.destinationWarehouse.code}</span>
                           </div>
                           {t.items.map((it) => (
-                            <div key={it.id} className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                            <div key={it.id} className="font-mono text-[11px] text-zinc-600 dark:text-[#A3A3A3]">
                               {it.product.sku}: req {it.requestedQty}
                               {it.dispatchedQty > 0 ? ` / disp ${it.dispatchedQty}` : ""}
                               {it.receivedQty > 0 ? ` / rec ${it.receivedQty}` : ""}
@@ -475,7 +475,7 @@ export function WarehousesWorkspace({
                               t.status === "RECEIVED"
                                 ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
                                 : t.status === "DISPATCHED"
-                                  ? "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
+                                  ? "border border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-900/70 dark:bg-sky-950/40 dark:text-sky-300"
                                   : t.status === "RECEIVED_WITH_DISCREPANCY" || t.status === "REJECTED"
                                     ? "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
                                     : "bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
@@ -508,7 +508,7 @@ export function WarehousesWorkspace({
                             </div>
                           )}
                           {t.status === "REQUESTED" && t.requestedBy.id === currentUserId && (
-                            <span className="text-[11px] text-slate-400">
+                            <span className="text-[11px] text-zinc-400">
                               Self-approval blocked
                             </span>
                           )}
@@ -518,7 +518,7 @@ export function WarehousesWorkspace({
                               loading={busyTrfId === t.id}
                               loadingText="Dispatching..."
                               onClick={() => void handleDispatch(t.id)}
-                              className="rounded bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-700"
+                              className="rounded bg-[var(--primary)] px-2.5 py-1 text-[11px] font-medium text-[var(--primary-foreground)] hover:opacity-90"
                             >
                               <Send className="h-3 w-3" /> Dispatch
                             </LoadingButton>
@@ -545,15 +545,15 @@ export function WarehousesWorkspace({
 
       {/* Confirm Destination Receipt Modal */}
       {receivingTrf && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
           <form
             onSubmit={handleConfirmReceive}
-            className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900"
+            className="w-full max-w-lg rounded-lg border border-zinc-200 bg-white p-6 shadow-xl dark:border-[#292929] dark:bg-[#141414]"
           >
             <h2 className="text-base font-semibold">
               Confirm Destination Receipt — {receivingTrf.transferNumber}
             </h2>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-zinc-500">
               {receivingTrf.sourceWarehouse.code} → {receivingTrf.destinationWarehouse.code}. Any
               shortfall vs. dispatched quantity is recorded as transit loss.
             </p>
@@ -565,7 +565,7 @@ export function WarehousesWorkspace({
                 return (
                   <div
                     key={it.id}
-                    className="space-y-2 rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-800"
+                    className="space-y-2 rounded-lg border border-zinc-200 p-3 text-xs dark:border-[#292929]"
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-mono font-semibold">
@@ -583,7 +583,7 @@ export function WarehousesWorkspace({
                             [it.id]: { ...state, receivedQty: e.target.value },
                           }))
                         }
-                        className="w-24 rounded border border-slate-300 px-2 py-1 text-right font-mono dark:border-slate-700 dark:bg-slate-950"
+                        className="w-24 rounded border border-zinc-300 px-2 py-1 text-right font-mono dark:border-[#292929] dark:bg-[#111111]"
                       />
                     </div>
                     {loss > 0 && (
@@ -602,7 +602,7 @@ export function WarehousesWorkspace({
                             }))
                           }
                           placeholder="Damaged / missing in transit"
-                          className="mt-1 w-full rounded border border-rose-300 px-2.5 py-1.5 dark:border-rose-900 dark:bg-slate-950"
+                          className="mt-1 w-full rounded border border-rose-300 px-2.5 py-1.5 dark:border-rose-900 dark:bg-[#111111]"
                         />
                       </div>
                     )}
@@ -615,7 +615,7 @@ export function WarehousesWorkspace({
               <button
                 type="button"
                 onClick={() => setReceivingTrf(null)}
-                className="rounded border border-slate-300 px-4 py-2 text-xs dark:border-slate-700"
+                className="rounded border border-zinc-300 px-4 py-2 text-xs dark:border-[#292929]"
               >
                 Cancel
               </button>

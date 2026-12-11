@@ -287,11 +287,11 @@ export function ReceivingWorkspace({
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-        <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+      <div className="rounded-lg border border-zinc-200 bg-white p-5 dark:border-[#292929] dark:bg-[#141414]">
+        <h1 className="text-lg font-semibold text-zinc-900 dark:text-[#F5F5F5]">
           Goods Receiving (GRN) &amp; Discrepancy Verification
         </h1>
-        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+        <p className="mt-0.5 text-xs text-zinc-500 dark:text-[#A3A3A3]">
           Supports partial deliveries, idempotency protection, automatic Global WAC recalculation on
           accepted quantities, and supervisory verification for damaged, rejected, or excess items.
         </p>
@@ -300,11 +300,11 @@ export function ReceivingWorkspace({
       {canReceive && (
         <form
           onSubmit={handleSubmitGrn}
-          className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+          className="space-y-4 rounded-lg border border-zinc-200 bg-white p-5 dark:border-[#292929] dark:bg-[#141414]"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <PackageCheck className="h-4 w-4 text-blue-600" />
+              <PackageCheck className="h-4 w-4 text-[var(--foreground)]" />
               <h2 className="text-sm font-semibold">Record Physical Goods Receipt (GRN)</h2>
             </div>
             <select
@@ -314,7 +314,7 @@ export function ReceivingWorkspace({
                 setSelectedPoId(e.target.value);
                 setLineInputs({});
               }}
-              className="min-w-72 rounded-md border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+              className="min-w-72 rounded-md border border-zinc-300 px-3 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
             >
               <option value="">Select approved / partially received PO...</option>
               {pos.map((po) => (
@@ -326,14 +326,14 @@ export function ReceivingWorkspace({
           </div>
 
           {!selectedPo ? (
-            <p className="rounded-lg border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500 dark:border-slate-800">
+            <p className="rounded-lg border border-dashed border-zinc-200 p-6 text-center text-xs text-zinc-500 dark:border-[#292929]">
               No approved or partially received purchase orders are waiting for delivery.
             </p>
           ) : (
             <>
-              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+              <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-[#292929]">
                 <table className="w-full border-collapse text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+                  <thead className="bg-zinc-50 text-zinc-600 dark:bg-[#1B1B1B] dark:text-[#A3A3A3]">
                     <tr>
                       <th className="px-3 py-2">Product</th>
                       <th className="px-3 py-2">Remaining / Ordered</th>
@@ -344,7 +344,7 @@ export function ReceivingWorkspace({
                       <th className="px-3 py-2">Batch (Opt.)</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                  <tbody className="divide-y divide-zinc-200 dark:divide-[#292929]">
                     {selectedPo.items.map((it) => {
                       const remaining = Math.max(0, it.orderedQty - it.receivedAcceptedQty);
                       const inp = getLine(it.id, remaining);
@@ -352,7 +352,7 @@ export function ReceivingWorkspace({
                         <tr key={it.id}>
                           <td className="px-3 py-2.5">
                             <div className="font-mono font-semibold">{it.product.sku}</div>
-                            <div className="text-[11px] text-slate-500">{it.product.name}</div>
+                            <div className="text-[11px] text-zinc-500">{it.product.name}</div>
                           </td>
                           <td className="px-3 py-2.5 font-mono">
                             <strong>{remaining}</strong> / {it.orderedQty} {it.product.unit}
@@ -366,7 +366,7 @@ export function ReceivingWorkspace({
                               onChange={(e) =>
                                 updateLine(it.id, remaining, { acceptedQty: e.target.value })
                               }
-                              className="w-20 rounded border border-slate-300 px-2 py-1 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                              className="w-20 rounded border border-zinc-300 px-2 py-1 font-mono text-xs dark:border-[#292929] dark:bg-[#111111]"
                             />
                           </td>
                           <td className="px-3 py-2.5">
@@ -377,7 +377,7 @@ export function ReceivingWorkspace({
                               onChange={(e) =>
                                 updateLine(it.id, remaining, { damagedQty: e.target.value })
                               }
-                              className="w-20 rounded border border-slate-300 px-2 py-1 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                              className="w-20 rounded border border-zinc-300 px-2 py-1 font-mono text-xs dark:border-[#292929] dark:bg-[#111111]"
                             />
                           </td>
                           <td className="px-3 py-2.5">
@@ -388,7 +388,7 @@ export function ReceivingWorkspace({
                               onChange={(e) =>
                                 updateLine(it.id, remaining, { rejectedQty: e.target.value })
                               }
-                              className="w-20 rounded border border-slate-300 px-2 py-1 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                              className="w-20 rounded border border-zinc-300 px-2 py-1 font-mono text-xs dark:border-[#292929] dark:bg-[#111111]"
                             />
                           </td>
                           <td className="px-3 py-2.5">
@@ -399,7 +399,7 @@ export function ReceivingWorkspace({
                               onChange={(e) =>
                                 updateLine(it.id, remaining, { excessQty: e.target.value })
                               }
-                              className="w-20 rounded border border-slate-300 px-2 py-1 font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                              className="w-20 rounded border border-zinc-300 px-2 py-1 font-mono text-xs dark:border-[#292929] dark:bg-[#111111]"
                             />
                           </td>
                           <td className="px-3 py-2.5">
@@ -410,7 +410,7 @@ export function ReceivingWorkspace({
                                 updateLine(it.id, remaining, { batchNumber: e.target.value })
                               }
                               placeholder="B-2026-01"
-                              className="w-28 rounded border border-slate-300 px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950"
+                              className="w-28 rounded border border-zinc-300 px-2 py-1 text-xs dark:border-[#292929] dark:bg-[#111111]"
                             />
                           </td>
                         </tr>
@@ -426,13 +426,13 @@ export function ReceivingWorkspace({
                   value={grnNotes}
                   onChange={(e) => setGrnNotes(e.target.value)}
                   placeholder="Delivery challan / inspection notes (optional)"
-                  className="min-w-72 flex-1 rounded-md border border-slate-300 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  className="min-w-72 flex-1 rounded-md border border-zinc-300 px-3 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                 />
                 <LoadingButton
                   type="submit"
                   loading={submittingGrn}
                   loadingText="Confirming GRN..."
-                  className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
+                  className="rounded-md bg-[var(--primary)] px-4 py-2 text-xs font-medium text-[var(--primary-foreground)] hover:opacity-90"
                 >
                   Confirm GRN &amp; Post Accepted Stock
                 </LoadingButton>
@@ -443,15 +443,15 @@ export function ReceivingWorkspace({
       )}
 
       {/* GRN History & Discrepancy Verification */}
-      <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+      <div className="rounded-lg border border-zinc-200 bg-white p-5 dark:border-[#292929] dark:bg-[#141414]">
         <div className="flex items-center gap-2">
-          <ClipboardList className="h-4 w-4 text-slate-600" />
+          <ClipboardList className="h-4 w-4 text-zinc-600" />
           <h2 className="text-sm font-semibold">Goods Receipt Notes (GRNs)</h2>
         </div>
 
         <div className="mt-3 overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
-            <thead className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+            <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-[#292929] dark:bg-[#1B1B1B] dark:text-[#A3A3A3]">
               <tr>
                 <th className="px-3 py-2">GRN #</th>
                 <th className="px-3 py-2">PO &amp; Supplier</th>
@@ -460,10 +460,10 @@ export function ReceivingWorkspace({
                 <th className="px-3 py-2 text-right">Discrepancy Verification</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+            <tbody className="divide-y divide-zinc-200 dark:divide-[#292929]">
               {grns.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-3 py-6 text-center text-slate-500">
+                  <td colSpan={5} className="px-3 py-6 text-center text-zinc-500">
                     No GRNs recorded yet.
                   </td>
                 </tr>
@@ -477,13 +477,13 @@ export function ReceivingWorkspace({
                     <tr key={g.id}>
                       <td className="px-3 py-2.5 align-top">
                         <div className="font-mono font-semibold">{g.grnNumber}</div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-[11px] text-zinc-500">
                           By {g.receivedBy.name}
                         </div>
                       </td>
                       <td className="px-3 py-2.5 align-top">
                         <div className="font-mono">{g.po.poNumber}</div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-[11px] text-zinc-500">
                           {g.po.supplier.name} → {g.warehouse.code}
                         </div>
                       </td>
@@ -524,14 +524,14 @@ export function ReceivingWorkspace({
                               Verify Discrepancy
                             </button>
                           ) : (
-                            <span className="text-[11px] text-slate-400">
+                            <span className="text-[11px] text-zinc-400">
                               {g.receivedBy.id === currentUserId
                                 ? "Self-verification blocked"
                                 : "Awaiting IM / Admin"}
                             </span>
                           )
                         ) : (
-                          <span className="text-[11px] text-slate-500">
+                          <span className="text-[11px] text-zinc-500">
                             {g.verifiedBy ? `Verified: ${g.verifiedBy.name}` : "Clean Receipt"}
                           </span>
                         )}
@@ -547,15 +547,15 @@ export function ReceivingWorkspace({
 
       {/* Discrepancy Verification Modal */}
       {verifyingGrn && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
           <form
             onSubmit={handleSubmitVerify}
-            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900"
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-zinc-200 bg-white p-6 shadow-xl dark:border-[#292929] dark:bg-[#141414]"
           >
             <h2 className="text-base font-semibold">
               Verify Discrepancy — {verifyingGrn.grnNumber}
             </h2>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-zinc-500">
               Accepted items were already posted. Choose final resolution for damaged, rejected, or
               excess quantities.
             </p>
@@ -568,7 +568,7 @@ export function ReceivingWorkspace({
                   return (
                     <div
                       key={it.id}
-                      className="space-y-2 rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-800"
+                      className="space-y-2 rounded-lg border border-zinc-200 p-3 text-xs dark:border-[#292929]"
                     >
                       <div className="font-mono font-semibold">
                         {it.product.sku} — {it.product.name}
@@ -591,7 +591,7 @@ export function ReceivingWorkspace({
                                 },
                               }))
                             }
-                            className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-950"
+                            className="mt-1 w-full rounded border border-zinc-300 px-2.5 py-1.5 dark:border-[#292929] dark:bg-[#111111]"
                           >
                             <option value="RETURNED_TO_SUPPLIER">Return Excess to Supplier</option>
                             <option value="APPROVED_INTO_STOCK">
@@ -618,7 +618,7 @@ export function ReceivingWorkspace({
                                 },
                               }))
                             }
-                            className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-950"
+                            className="mt-1 w-full rounded border border-zinc-300 px-2.5 py-1.5 dark:border-[#292929] dark:bg-[#111111]"
                           >
                             <option value="RETURNED_TO_SUPPLIER">Return to Supplier</option>
                             <option value="WRITTEN_OFF">Write Off &amp; Log TQM Defect</option>
@@ -635,7 +635,7 @@ export function ReceivingWorkspace({
                           }))
                         }
                         placeholder="Verification remarks"
-                        className="w-full rounded border border-slate-300 px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-950"
+                        className="w-full rounded border border-zinc-300 px-2.5 py-1.5 dark:border-[#292929] dark:bg-[#111111]"
                       />
                     </div>
                   );
@@ -646,7 +646,7 @@ export function ReceivingWorkspace({
               <button
                 type="button"
                 onClick={() => setVerifyingGrn(null)}
-                className="rounded border border-slate-300 px-4 py-2 text-xs dark:border-slate-700"
+                className="rounded border border-zinc-300 px-4 py-2 text-xs dark:border-[#292929]"
               >
                 Cancel
               </button>

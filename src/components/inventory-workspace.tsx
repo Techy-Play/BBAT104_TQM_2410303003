@@ -15,6 +15,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { useAppUi } from "@/components/providers";
 import { LoadingButton } from "@/components/ui/loading";
+import { ResponsiveResizableSplit } from "@/components/ui/resizable";
 import type { ReconciliationSummary } from "@/server/reconciliation";
 
 interface WarehouseOption {
@@ -504,16 +505,16 @@ export function InventoryWorkspace({
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-        <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+      <div className="rounded-lg border border-zinc-200 bg-white p-5 dark:border-[#292929] dark:bg-[#141414]">
+        <h1 className="text-lg font-semibold text-zinc-900 dark:text-[#F5F5F5]">
           Inventory Operations, Ledger &amp; Reconciliation
         </h1>
-        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+        <p className="mt-0.5 text-xs text-zinc-500 dark:text-[#A3A3A3]">
           Row-locked atomic stock transactions with idempotency protection, threshold approvals,
           and universal no-self-approval.
         </p>
 
-        <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+        <div className="mt-4 flex flex-wrap gap-2 border-t border-zinc-100 pt-3 dark:border-[#292929]">
           {tabs.map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;
@@ -524,8 +525,8 @@ export function InventoryWorkspace({
                 onClick={() => setTab(t.id)}
                 className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                   active
-                    ? "bg-blue-600 text-white"
-                    : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800"
+                    ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                    : "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-[#292929] dark:bg-[#111111] dark:text-[#A3A3A3] dark:hover:bg-[#242424]"
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -537,20 +538,28 @@ export function InventoryWorkspace({
       </div>
 
       {/* TAB 1: MATERIAL ISSUES */}
-      {tab === "issues" && (
-        <div className="grid gap-6 lg:grid-cols-12">
-          {canIssueOrReturn && (
-            <form
-              onSubmit={handleSubmitIssue}
-              className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 lg:col-span-4 dark:border-slate-800 dark:bg-slate-900"
-            >
+      {tab === "issues" &&
+        (canIssueOrReturn ? (
+          <ResponsiveResizableSplit
+            storageKey="stockflow-layout-inv-issues"
+            defaultLeftPercent={34}
+            minLeftPercent={26}
+            maxLeftPercent={48}
+            minRightPercent={45}
+            leftId="issue-form"
+            rightId="issue-table"
+            left={
+              <form
+                onSubmit={handleSubmitIssue}
+                className="space-y-3 rounded-lg border border-[var(--border)] bg-[var(--card)] p-5"
+              >
               <h2 className="text-sm font-semibold">Issue Stock Out</h2>
               <div>
                 <label className="block text-xs font-medium">Warehouse *</label>
                 <select
                   value={issueWhId}
                   onChange={(e) => setIssueWhId(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                 >
                   {warehouses.map((w) => (
                     <option key={w.id} value={w.id}>
@@ -564,7 +573,7 @@ export function InventoryWorkspace({
                 <select
                   value={issueProductId}
                   onChange={(e) => setIssueProductId(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                 >
                   {activeProducts.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -572,7 +581,7 @@ export function InventoryWorkspace({
                     </option>
                   ))}
                 </select>
-                <p className="mt-1 text-[11px] text-slate-500">
+                <p className="mt-1 text-[11px] text-zinc-500">
                   Available in warehouse: <strong className="font-mono">{issueProductStockInWh}</strong>{" "}
                   {selectedIssueProduct?.unit}
                 </p>
@@ -586,7 +595,7 @@ export function InventoryWorkspace({
                     required
                     value={issueQty}
                     onChange={(e) => setIssueQty(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                    className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                   />
                 </div>
                 <div>
@@ -597,7 +606,7 @@ export function InventoryWorkspace({
                     value={issueDept}
                     onChange={(e) => setIssueDept(e.target.value)}
                     placeholder="Production / Lab"
-                    className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                    className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                   />
                 </div>
               </div>
@@ -607,7 +616,7 @@ export function InventoryWorkspace({
                   type="text"
                   value={issueRecipient}
                   onChange={(e) => setIssueRecipient(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                 />
               </div>
 
@@ -615,7 +624,7 @@ export function InventoryWorkspace({
                 className={`rounded-md border p-2.5 text-[11px] ${
                   issueWillNeedApproval
                     ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-300"
-                    : "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300"
+                    : "border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-[#292929] dark:bg-[#1B1B1B] dark:text-[#A3A3A3]"
                 }`}
               >
                 Estimated value: <strong>{currencySymbol}{issueEstimatedVal.toFixed(2)}</strong>.{" "}
@@ -628,22 +637,20 @@ export function InventoryWorkspace({
                 type="submit"
                 loading={submittingIssue}
                 loadingText="Posting Issue..."
-                className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
+                className="w-full rounded-md bg-[var(--primary)] px-4 py-2 text-xs font-medium text-[var(--primary-foreground)] hover:opacity-90"
               >
                 Submit Material Issue
               </LoadingButton>
             </form>
-          )}
-
-          <div
-            className={`rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 ${
-              canIssueOrReturn ? "lg:col-span-8" : "lg:col-span-12"
-            }`}
-          >
-            <h2 className="text-sm font-semibold">Recent Material Issues</h2>
+            }
+            right={
+              <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-5">
+                <h2 className="text-sm font-semibold text-[var(--foreground)]">
+                  Recent Material Issues
+                </h2>
             <div className="mt-3 overflow-x-auto">
               <table className="w-full border-collapse text-left text-xs">
-                <thead className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+                <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-[#292929] dark:bg-[#1B1B1B] dark:text-[#A3A3A3]">
                   <tr>
                     <th className="px-3 py-2">Issue #</th>
                     <th className="px-3 py-2">Warehouse / Dept</th>
@@ -652,10 +659,10 @@ export function InventoryWorkspace({
                     <th className="px-3 py-2 text-right">Approval</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                <tbody className="divide-y divide-zinc-200 dark:divide-[#292929]">
                   {issues.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-3 py-6 text-center text-slate-500">
+                      <td colSpan={5} className="px-3 py-6 text-center text-zinc-500">
                         No material issues recorded yet.
                       </td>
                     </tr>
@@ -669,11 +676,11 @@ export function InventoryWorkspace({
                         <tr key={iss.id}>
                           <td className="px-3 py-2.5 align-top">
                             <div className="font-mono font-semibold">{iss.issueNumber}</div>
-                            <div className="text-[11px] text-slate-500">By {iss.issuedBy.name}</div>
+                            <div className="text-[11px] text-zinc-500">By {iss.issuedBy.name}</div>
                           </td>
                           <td className="px-3 py-2.5 align-top">
                             <div className="font-mono">{iss.warehouse.code}</div>
-                            <div className="text-[11px] text-slate-500">{iss.recipientDepartment}</div>
+                            <div className="text-[11px] text-zinc-500">{iss.recipientDepartment}</div>
                           </td>
                           <td className="px-3 py-2.5 align-top">
                             {iss.items.map((it) => (
@@ -681,7 +688,7 @@ export function InventoryWorkspace({
                                 {it.product.sku}: {it.issuedQty} (ret {it.returnedQty})
                               </div>
                             ))}
-                            <div className="mt-0.5 text-[11px] text-slate-500">
+                            <div className="mt-0.5 text-[11px] text-zinc-500">
                               {currencySymbol}
                               {iss.totalEstimatedValue.toLocaleString("en-IN")}
                             </div>
@@ -723,14 +730,14 @@ export function InventoryWorkspace({
                                   </LoadingButton>
                                 </div>
                               ) : (
-                                <span className="text-[11px] text-slate-400">
+                                <span className="text-[11px] text-zinc-400">
                                   {iss.issuedBy.id === currentUserId
                                     ? "Self-approval blocked"
                                     : "Awaiting IM/Admin"}
                                 </span>
                               )
                             ) : (
-                              <div className="space-y-0.5 text-[11px] text-slate-500">
+                              <div className="space-y-0.5 text-[11px] text-zinc-500">
                                 <div>
                                   {iss.approvedBy ? `By ${iss.approvedBy.name}` : "Auto-posted"}
                                 </div>
@@ -753,17 +760,35 @@ export function InventoryWorkspace({
               </table>
             </div>
           </div>
-        </div>
-      )}
+            }
+          />
+        ) : (
+          <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-5">
+            <h2 className="text-sm font-semibold text-[var(--foreground)]">
+              Recent Material Issues ({issues.length})
+            </h2>
+            <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+              View-only mode. Contact a Storekeeper, Inventory Manager, or Admin to post issues.
+            </p>
+          </div>
+        ))}
 
       {/* TAB 2: MATERIAL RETURNS */}
-      {tab === "returns" && (
-        <div className="grid gap-6 lg:grid-cols-12">
-          {canIssueOrReturn && (
-            <form
-              onSubmit={handleSubmitReturn}
-              className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900"
-            >
+      {tab === "returns" &&
+        (canIssueOrReturn ? (
+          <ResponsiveResizableSplit
+            storageKey="stockflow-layout-inv-returns"
+            defaultLeftPercent={40}
+            minLeftPercent={28}
+            maxLeftPercent={54}
+            minRightPercent={42}
+            leftId="return-form"
+            rightId="return-table"
+            left={
+              <form
+                onSubmit={handleSubmitReturn}
+                className="space-y-3 rounded-lg border border-[var(--border)] bg-[var(--card)] p-5"
+              >
               <h2 className="text-sm font-semibold">Return Materials Against Completed Issue</h2>
               <div>
                 <label className="block text-xs font-medium">Completed Material Issue *</label>
@@ -773,7 +798,7 @@ export function InventoryWorkspace({
                     setSelectedIssueId(e.target.value);
                     setReturnQtyMap({});
                   }}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                 >
                   <option value="">Select a completed issue...</option>
                   {completedReturnableIssues.map((iss) => (
@@ -785,7 +810,7 @@ export function InventoryWorkspace({
               </div>
 
               {selectedReturnIssue && (
-                <div className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+                <div className="space-y-2 rounded-lg border border-zinc-200 p-3 dark:border-[#292929]">
                   {selectedReturnIssue.items.map((it) => {
                     const remaining = it.issuedQty - it.returnedQty;
                     return (
@@ -794,7 +819,7 @@ export function InventoryWorkspace({
                           <div className="truncate font-medium">
                             {it.product.sku} — {it.product.name}
                           </div>
-                          <div className="font-mono text-[11px] text-slate-500">
+                          <div className="font-mono text-[11px] text-zinc-500">
                             Returnable: {remaining} / {it.issuedQty} {it.product.unit}
                           </div>
                         </div>
@@ -807,7 +832,7 @@ export function InventoryWorkspace({
                             setReturnQtyMap((m) => ({ ...m, [it.id]: e.target.value }))
                           }
                           placeholder="0"
-                          className="w-20 rounded border border-slate-300 px-2 py-1 text-right font-mono text-xs dark:border-slate-700 dark:bg-slate-950"
+                          className="w-20 rounded border border-zinc-300 px-2 py-1 text-right font-mono text-xs dark:border-[#292929] dark:bg-[#111111]"
                         />
                       </div>
                     );
@@ -824,7 +849,7 @@ export function InventoryWorkspace({
                   value={returnReason}
                   onChange={(e) => setReturnReason(e.target.value)}
                   placeholder="Surplus unused stock from job order"
-                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                 />
               </div>
 
@@ -833,22 +858,20 @@ export function InventoryWorkspace({
                 loading={submittingReturn}
                 disabled={!selectedIssueId}
                 loadingText="Recording Return..."
-                className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
+                className="w-full rounded-md bg-[var(--primary)] px-4 py-2 text-xs font-medium text-[var(--primary-foreground)] hover:opacity-90"
               >
                 Post Material Return
               </LoadingButton>
             </form>
-          )}
-
-          <div
-            className={`rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 ${
-              canIssueOrReturn ? "lg:col-span-7" : "lg:col-span-12"
-            }`}
-          >
-            <h2 className="text-sm font-semibold">Recent Material Returns</h2>
+            }
+            right={
+              <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-5">
+                <h2 className="text-sm font-semibold text-[var(--foreground)]">
+                  Recent Material Returns
+                </h2>
             <div className="mt-3 overflow-x-auto">
               <table className="w-full border-collapse text-left text-xs">
-                <thead className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+                <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-[#292929] dark:bg-[#1B1B1B] dark:text-[#A3A3A3]">
                   <tr>
                     <th className="px-3 py-2">Return #</th>
                     <th className="px-3 py-2">Ref Issue</th>
@@ -856,10 +879,10 @@ export function InventoryWorkspace({
                     <th className="px-3 py-2">Reason</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                <tbody className="divide-y divide-zinc-200 dark:divide-[#292929]">
                   {returnsList.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="px-3 py-6 text-center text-slate-500">
+                      <td colSpan={4} className="px-3 py-6 text-center text-zinc-500">
                         No material returns recorded yet.
                       </td>
                     </tr>
@@ -873,7 +896,7 @@ export function InventoryWorkspace({
                         <td className="px-3 py-2.5 font-mono text-[11px]">
                           {r.items.map((it) => `${it.product.sku}: +${it.returnQty}`).join(", ")}
                         </td>
-                        <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300">{r.reason}</td>
+                        <td className="px-3 py-2.5 text-[var(--muted-foreground)]">{r.reason}</td>
                       </tr>
                     ))
                   )}
@@ -881,24 +904,39 @@ export function InventoryWorkspace({
               </table>
             </div>
           </div>
-        </div>
-      )}
+            }
+          />
+        ) : (
+          <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-5">
+            <h2 className="text-sm font-semibold text-[var(--foreground)]">
+              Recent Material Returns ({returnsList.length})
+            </h2>
+          </div>
+        ))}
 
       {/* TAB 3: STOCK ADJUSTMENTS */}
-      {tab === "adjustments" && (
-        <div className="grid gap-6 lg:grid-cols-12">
-          {canIssueOrReturn && (
-            <form
-              onSubmit={handleSubmitAdjustment}
-              className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 lg:col-span-4 dark:border-slate-800 dark:bg-slate-900"
-            >
+      {tab === "adjustments" &&
+        (canIssueOrReturn ? (
+          <ResponsiveResizableSplit
+            storageKey="stockflow-layout-inv-adjustments"
+            defaultLeftPercent={34}
+            minLeftPercent={26}
+            maxLeftPercent={48}
+            minRightPercent={45}
+            leftId="adj-form"
+            rightId="adj-table"
+            left={
+              <form
+                onSubmit={handleSubmitAdjustment}
+                className="space-y-3 rounded-lg border border-[var(--border)] bg-[var(--card)] p-5"
+              >
               <h2 className="text-sm font-semibold">Submit Adjustment / Damage / Loss</h2>
               <div>
                 <label className="block text-xs font-medium">Warehouse *</label>
                 <select
                   value={adjWhId}
                   onChange={(e) => setAdjWhId(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                 >
                   {warehouses.map((w) => (
                     <option key={w.id} value={w.id}>
@@ -912,7 +950,7 @@ export function InventoryWorkspace({
                 <select
                   value={adjProductId}
                   onChange={(e) => setAdjProductId(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                 >
                   {products.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -927,7 +965,7 @@ export function InventoryWorkspace({
                   <select
                     value={adjType}
                     onChange={(e) => setAdjType(e.target.value as AdjustmentType)}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                    className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                   >
                     <option value="DAMAGED">DAMAGED (-)</option>
                     <option value="LOST">LOST (-)</option>
@@ -943,7 +981,7 @@ export function InventoryWorkspace({
                     required
                     value={adjQty}
                     onChange={(e) => setAdjQty(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                    className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                   />
                 </div>
               </div>
@@ -956,7 +994,7 @@ export function InventoryWorkspace({
                   value={adjReason}
                   onChange={(e) => setAdjReason(e.target.value)}
                   placeholder="Cycle count variance / broken unit"
-                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                 />
               </div>
 
@@ -964,7 +1002,7 @@ export function InventoryWorkspace({
                 className={`rounded-md border p-2.5 text-[11px] ${
                   adjNeedsAdmin
                     ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-300"
-                    : "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300"
+                    : "border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-[#292929] dark:bg-[#1B1B1B] dark:text-[#A3A3A3]"
                 }`}
               >
                 Estimated value: <strong>{currencySymbol}{adjEstimatedVal.toFixed(2)}</strong>.{" "}
@@ -977,22 +1015,20 @@ export function InventoryWorkspace({
                 type="submit"
                 loading={submittingAdj}
                 loadingText="Submitting..."
-                className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
+                className="w-full rounded-md bg-[var(--primary)] px-4 py-2 text-xs font-medium text-[var(--primary-foreground)] hover:opacity-90"
               >
                 Submit Adjustment Request
               </LoadingButton>
             </form>
-          )}
-
-          <div
-            className={`rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 ${
-              canIssueOrReturn ? "lg:col-span-8" : "lg:col-span-12"
-            }`}
-          >
-            <h2 className="text-sm font-semibold">Adjustment Approval Queue</h2>
+            }
+            right={
+              <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-5">
+                <h2 className="text-sm font-semibold text-[var(--foreground)]">
+                  Adjustment Approval Queue
+                </h2>
             <div className="mt-3 overflow-x-auto">
               <table className="w-full border-collapse text-left text-xs">
-                <thead className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+                <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-[#292929] dark:bg-[#1B1B1B] dark:text-[#A3A3A3]">
                   <tr>
                     <th className="px-3 py-2">Adj #</th>
                     <th className="px-3 py-2">Product / WH</th>
@@ -1001,10 +1037,10 @@ export function InventoryWorkspace({
                     <th className="px-3 py-2 text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                <tbody className="divide-y divide-zinc-200 dark:divide-[#292929]">
                   {adjustments.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-3 py-6 text-center text-slate-500">
+                      <td colSpan={5} className="px-3 py-6 text-center text-zinc-500">
                         No adjustment requests recorded yet.
                       </td>
                     </tr>
@@ -1021,13 +1057,13 @@ export function InventoryWorkspace({
                         <tr key={adj.id}>
                           <td className="px-3 py-2.5 align-top">
                             <div className="font-mono font-semibold">{adj.adjNumber}</div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[11px] text-zinc-500">
                               By {adj.requestedBy.name}
                             </div>
                           </td>
                           <td className="px-3 py-2.5 align-top">
                             <div className="font-mono">{adj.product.sku}</div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[11px] text-zinc-500">
                               {adj.warehouse.code} • {adj.reason}
                             </div>
                           </td>
@@ -1035,7 +1071,7 @@ export function InventoryWorkspace({
                             <div>
                               {adj.type}: {adj.quantity}
                             </div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[11px] text-zinc-500">
                               {currencySymbol}
                               {adj.estimatedValue.toLocaleString("en-IN")}
                               {adj.requiresAdminApproval && " • ADMIN ONLY"}
@@ -1078,7 +1114,7 @@ export function InventoryWorkspace({
                                   </LoadingButton>
                                 </div>
                               ) : (
-                                <span className="text-[11px] text-slate-400">
+                                <span className="text-[11px] text-zinc-400">
                                   {adj.requestedBy.id === currentUserId
                                     ? "Self-approval blocked"
                                     : adj.requiresAdminApproval
@@ -1087,7 +1123,7 @@ export function InventoryWorkspace({
                                 </span>
                               )
                             ) : (
-                              <span className="text-[11px] text-slate-500">
+                              <span className="text-[11px] text-[var(--muted-foreground)]">
                                 {adj.approvedBy ? `By ${adj.approvedBy.name}` : "Resolved"}
                               </span>
                             )}
@@ -1100,12 +1136,19 @@ export function InventoryWorkspace({
               </table>
             </div>
           </div>
-        </div>
-      )}
+            }
+          />
+        ) : (
+          <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-5">
+            <h2 className="text-sm font-semibold text-[var(--foreground)]">
+              Adjustment Approval Queue ({adjustments.length})
+            </h2>
+          </div>
+        ))}
 
       {/* TAB 4: MOVEMENT LEDGER */}
       {tab === "ledger" && (
-        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <div className="rounded-lg border border-zinc-200 bg-white p-5 dark:border-[#292929] dark:bg-[#141414]">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-sm font-semibold">Immutable Stock Movement Ledger</h2>
             <select
@@ -1116,7 +1159,7 @@ export function InventoryWorkspace({
                 const res = await fetch(`/api/inventory/movements?type=${nextType}`);
                 if (res.ok) setMovements((await res.json()).movements);
               }}
-              className="rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+              className="rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
             >
               <option value="ALL">All Movement Types</option>
               <option value="OPENING_STOCK">OPENING_STOCK</option>
@@ -1135,7 +1178,7 @@ export function InventoryWorkspace({
 
           <div className="mt-4 overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
-              <thead className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+              <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-[#292929] dark:bg-[#1B1B1B] dark:text-[#A3A3A3]">
                 <tr>
                   <th className="px-3 py-2">Movement #</th>
                   <th className="px-3 py-2">Product / WH</th>
@@ -1145,13 +1188,13 @@ export function InventoryWorkspace({
                   <th className="px-3 py-2">Reference &amp; Actor</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+              <tbody className="divide-y divide-zinc-200 dark:divide-[#292929]">
                 {movements.map((m) => (
                   <tr key={m.id}>
                     <td className="px-3 py-2.5 font-mono text-[11px]">{m.movementNumber}</td>
                     <td className="px-3 py-2.5">
                       <span className="font-mono font-semibold">{m.product.sku}</span>{" "}
-                      <span className="text-slate-500">({m.warehouse.code})</span>
+                      <span className="text-zinc-500">({m.warehouse.code})</span>
                     </td>
                     <td className="px-3 py-2.5 font-mono text-[11px]">{m.type}</td>
                     <td
@@ -1169,7 +1212,7 @@ export function InventoryWorkspace({
                     <td className="px-3 py-2.5 font-mono">
                       {m.previousStock} → {m.resultingStock}
                     </td>
-                    <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300">
+                    <td className="px-3 py-2.5 text-zinc-600 dark:text-[#A3A3A3]">
                       <span className="font-mono text-[11px]">{m.referenceCode}</span> •{" "}
                       {m.performedBy.name}
                       {m.approvedBy ? ` (Approved: ${m.approvedBy.name})` : ""}
@@ -1184,13 +1227,13 @@ export function InventoryWorkspace({
 
       {/* TAB 5: STOCK RECONCILIATION */}
       {tab === "reconcile" && (
-        <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+        <div className="space-y-4 rounded-lg border border-zinc-200 bg-white p-6 dark:border-[#292929] dark:bg-[#141414]">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="text-sm font-semibold">
                 Ledger vs. StockBalance Reconciliation Verification
               </h2>
-              <p className="mt-0.5 text-xs text-slate-500">
+              <p className="mt-0.5 text-xs text-zinc-500">
                 Verifies SUM(StockMovement.quantityDelta) == StockBalance.quantityOnHand across
                 every product and warehouse pair.
               </p>
@@ -1201,13 +1244,13 @@ export function InventoryWorkspace({
                 loading={reconciling}
                 loadingText="Verifying Ledger..."
                 onClick={handleRunReconciliation}
-                className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
+                className="rounded-md bg-[var(--primary)] px-4 py-2 text-xs font-medium text-[var(--primary-foreground)] hover:opacity-90"
               >
                 <ArrowLeftRight className="h-4 w-4" />
                 <span>Run Reconciliation Now</span>
               </LoadingButton>
             ) : (
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-zinc-500">
                 Inventory Manager or Admin permission required to trigger reconciliation.
               </span>
             )}
@@ -1247,10 +1290,10 @@ export function InventoryWorkspace({
                 {Object.entries(reconcileResult.movementTypeBreakdown).map(([type, stats]) => (
                   <div
                     key={type}
-                    className="rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-800"
+                    className="rounded-lg border border-zinc-200 p-3 text-xs dark:border-[#292929]"
                   >
                     <div className="font-mono text-[11px] font-semibold">{type}</div>
-                    <div className="mt-1 font-mono text-slate-600 dark:text-slate-300">
+                    <div className="mt-1 font-mono text-zinc-600 dark:text-[#A3A3A3]">
                       {stats.count} tx | net {stats.netDelta >= 0 ? `+${stats.netDelta}` : stats.netDelta}
                     </div>
                   </div>
@@ -1266,21 +1309,21 @@ export function InventoryWorkspace({
           role="dialog"
           aria-modal="true"
           aria-labelledby="reject-issue-dialog-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
         >
           <form
             onSubmit={handleConfirmRejectIssue}
-            className="w-full max-w-md space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900"
+            className="w-full max-w-md space-y-4 rounded-lg border border-zinc-200 bg-white p-5 shadow-xl dark:border-[#292929] dark:bg-[#141414]"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3
                   id="reject-issue-dialog-title"
-                  className="text-sm font-semibold text-slate-900 dark:text-slate-100"
+                  className="text-sm font-semibold text-zinc-900 dark:text-[#F5F5F5]"
                 >
                   Confirm Material Issue Rejection
                 </h3>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                <p className="mt-0.5 text-xs text-zinc-500 dark:text-[#A3A3A3]">
                   Rejecting <span className="font-mono font-semibold">{rejectTargetIssue.issueNumber}</span>{" "}
                   for {rejectTargetIssue.recipientDepartment} ({rejectTargetIssue.totalQty} units). No stock will
                   be deducted.
@@ -1294,7 +1337,7 @@ export function InventoryWorkspace({
                   setRejectReasonError(null);
                 }}
                 aria-label="Close rejection confirmation dialog"
-                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50 dark:hover:bg-slate-800"
+                className="rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:hover:bg-[#242424]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1303,7 +1346,7 @@ export function InventoryWorkspace({
             <div>
               <label
                 htmlFor="issue-rejection-reason"
-                className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                className="block text-xs font-medium text-zinc-700 dark:text-[#A3A3A3]"
               >
                 Rejection Reason *
               </label>
@@ -1322,7 +1365,7 @@ export function InventoryWorkspace({
                   }
                 }}
                 placeholder="Explain why this material issue request cannot be approved (min. 5 characters)..."
-                className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-2 text-xs focus:border-rose-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950"
+                className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-2 text-xs focus:border-rose-500 focus:outline-none dark:border-[#292929] dark:bg-[#111111]"
               />
               {rejectReasonError && (
                 <p className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
@@ -1339,7 +1382,7 @@ export function InventoryWorkspace({
                   setRejectTargetIssue(null);
                   setRejectReasonError(null);
                 }}
-                className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                className="rounded-md border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:border-[#292929] dark:text-[#F5F5F5] dark:hover:bg-[#242424]"
               >
                 Cancel
               </button>

@@ -193,13 +193,13 @@ export function BenchmarksWorkspace({
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+      <div className="rounded-lg border border-zinc-200 bg-white p-5 dark:border-[#292929] dark:bg-[#141414]">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+            <h1 className="text-lg font-semibold text-zinc-900 dark:text-[#F5F5F5]">
               Q13 Performance Benchmarking Lab (Isolated Datasets)
             </h1>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-xs text-zinc-500 dark:text-[#A3A3A3]">
               Executes repeatable controlled comparisons on isolated 1K, 10K, and 25K PostgreSQL
               tables without touching live inventory. All timings use real{" "}
               <code className="font-mono">performance.now()</code> &amp;{" "}
@@ -210,7 +210,7 @@ export function BenchmarksWorkspace({
           <button
             type="button"
             onClick={() => void refreshHistory()}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-md border border-zinc-300 px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:border-[#292929] dark:hover:bg-[#242424]"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>Refresh</span>
@@ -225,14 +225,14 @@ export function BenchmarksWorkspace({
             return (
               <div
                 key={size}
-                className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-950"
+                className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 items-center gap-1.5 font-semibold">
-                    <Database className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                    <Database className="h-3.5 w-3.5 shrink-0 text-[var(--foreground)]" />
                     <span className="truncate">{formatInteger(size)} Row Table</span>
                   </div>
-                  <div className="mt-0.5 truncate font-mono text-[11px] text-slate-500">
+                  <div className="mt-0.5 truncate font-mono text-[11px] text-zinc-500">
                     {formatInteger(count)} / {formatInteger(size)} seeded
                   </div>
                 </div>
@@ -246,7 +246,7 @@ export function BenchmarksWorkspace({
                     loading={seedingSize === size}
                     loadingText="Seeding..."
                     onClick={() => void handleSeedDataset(size)}
-                    className="shrink-0 rounded bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-700"
+                    className="shrink-0 rounded bg-[var(--primary)] px-2.5 py-1 text-[11px] font-medium text-[var(--primary-foreground)] hover:opacity-90"
                   >
                     Seed {size / 1000}K
                   </LoadingButton>
@@ -263,10 +263,10 @@ export function BenchmarksWorkspace({
         {/* Run Configuration Form */}
         <form
           onSubmit={handleRunBenchmark}
-          className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900"
+          className="space-y-3 rounded-lg border border-zinc-200 bg-white p-5 lg:col-span-5 dark:border-[#292929] dark:bg-[#141414]"
         >
           <div className="flex items-center gap-2">
-            <Gauge className="h-4 w-4 text-blue-600" />
+            <Gauge className="h-4 w-4 text-[var(--foreground)]" />
             <h2 className="text-sm font-semibold">Configure Controlled Benchmark Run</h2>
           </div>
 
@@ -278,7 +278,7 @@ export function BenchmarksWorkspace({
                 onChange={(e) =>
                   setDatasetSize(Number(e.target.value) as 1000 | 10000 | 25000)
                 }
-                className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
               >
                 <option value={1000}>1,000 products</option>
                 <option value={10000}>10,000 products</option>
@@ -293,7 +293,7 @@ export function BenchmarksWorkspace({
                 onChange={(e) =>
                   setSearchMethod(e.target.value as BenchmarkSearchMethod)
                 }
-                className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
               >
                 <option value="INDEXED_BTREE_GIN">Indexed (BTREE + pg_trgm GIN)</option>
                 <option value="UNINDEXED_SEQ_SCAN">Unindexed (Sequential Scan)</option>
@@ -315,7 +315,7 @@ export function BenchmarksWorkspace({
                   }
                   if (prof === "CATEGORY_AND_PRICE") setQueryText("ELEC");
                 }}
-                className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
               >
                 <option value="NAME_SUBSTRING">Name Substring (ILIKE %term%)</option>
                 <option value="SKU_EXACT">Exact SKU Lookup</option>
@@ -332,7 +332,7 @@ export function BenchmarksWorkspace({
                 required
                 value={iterations}
                 onChange={(e) => setIterations(Number(e.target.value))}
-                className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
               />
             </div>
           </div>
@@ -343,24 +343,24 @@ export function BenchmarksWorkspace({
               type="text"
               value={queryText}
               onChange={(e) => setQueryText(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+              className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
             />
           </div>
 
-          <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+          <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-[#A3A3A3]">
             <input
               type="checkbox"
               checked={isWarmRun}
               onChange={(e) => setIsWarmRun(e.target.checked)}
-              className="rounded border-slate-300"
+              className="rounded border-zinc-300"
             />
             <span>Run 1 untimed warm-up query before timing (Warm Cache Run)</span>
           </label>
 
-          <div className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-[11px] text-blue-900 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
-            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <div className="flex items-start gap-2 rounded-md border border-[var(--border)] bg-[var(--secondary)] p-3 text-[11px] text-[var(--muted-foreground)]">
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-500" />
             <span>
-              <strong>Caching &amp; Warm-Up Note:</strong> Cold runs incur Neon TCP/TLS setup and
+              <strong className="text-[var(--foreground)]">Caching &amp; Warm-Up Note:</strong> Cold runs incur Neon TCP/TLS setup and
               disk page reads (<code className="font-mono">Shared Read Blocks</code>), whereas warm
               runs hit PostgreSQL <code className="font-mono">shared_buffers</code>.
             </span>
@@ -378,7 +378,7 @@ export function BenchmarksWorkspace({
             type="submit"
             loading={running}
             loadingText="Executing SQL iterations..."
-            className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
+            className="w-full rounded-md bg-[var(--primary)] px-4 py-2 text-xs font-medium text-[var(--primary-foreground)] hover:opacity-90"
           >
             <Play className="h-3.5 w-3.5" />
             <span>Run Isolated Benchmark</span>
@@ -388,27 +388,27 @@ export function BenchmarksWorkspace({
         {/* Latest Query Plan + Measured Comparison Chart */}
         <div className="space-y-4 lg:col-span-7">
           {latestPlan && (
-            <div className="rounded-xl border border-slate-200 bg-white p-5 text-xs dark:border-slate-800 dark:bg-slate-900">
+            <div className="rounded-lg border border-zinc-200 bg-white p-5 text-xs dark:border-[#292929] dark:bg-[#141414]">
               <h3 className="text-sm font-semibold">
                 Latest PostgreSQL EXPLAIN (ANALYZE, BUFFERS) Telemetry
               </h3>
               <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
-                  <div className="text-[11px] text-slate-500">Scan Nodes Used</div>
-                  <div className="mt-1 font-mono font-semibold text-blue-600">
+                <div className="rounded-lg border border-zinc-200 p-3 dark:border-[#292929]">
+                  <div className="text-[11px] text-zinc-500">Scan Nodes Used</div>
+                  <div className="mt-1 font-mono font-semibold text-sky-600 dark:text-sky-400">
                     {latestPlan.queryPlan.scanNodes.join(" → ") || latestPlan.queryPlan.topNodeType}
                   </div>
                 </div>
-                <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
-                  <div className="text-[11px] text-slate-500">PostgreSQL Indexes</div>
+                <div className="rounded-lg border border-zinc-200 p-3 dark:border-[#292929]">
+                  <div className="text-[11px] text-zinc-500">PostgreSQL Indexes</div>
                   <div className="mt-1 font-mono font-semibold">
                     {latestPlan.queryPlan.indexNames.length > 0
                       ? latestPlan.queryPlan.indexNames.join(", ")
                       : "None (Seq Scan)"}
                   </div>
                 </div>
-                <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
-                  <div className="text-[11px] text-slate-500">Plan Execution / Buffers</div>
+                <div className="rounded-lg border border-zinc-200 p-3 dark:border-[#292929]">
+                  <div className="text-[11px] text-zinc-500">Plan Execution / Buffers</div>
                   <div className="mt-1 font-mono">
                     {latestPlan.queryPlan.executionTimeMs.toFixed(2)}ms | Hit:{" "}
                     {latestPlan.queryPlan.sharedHitBlocks} / Read:{" "}
@@ -416,17 +416,17 @@ export function BenchmarksWorkspace({
                   </div>
                 </div>
               </div>
-              <div className="mt-3 font-mono text-[11px] text-slate-500">
+              <div className="mt-3 font-mono text-[11px] text-zinc-500">
                 Per-iteration DB latencies (ms): [{latestPlan.iterationTimings.join(", ")}]
               </div>
             </div>
           )}
 
-          <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+          <div className="rounded-lg border border-zinc-200 bg-white p-5 dark:border-[#292929] dark:bg-[#141414]">
             <h2 className="text-sm font-semibold">
               Measured Indexed vs. Unindexed Mean DB Latency (ms)
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-0.5 text-xs text-zinc-500">
               Generated strictly from saved <code className="font-mono">PerformanceBenchmark</code>{" "}
               runs below.
             </p>
@@ -441,13 +441,21 @@ export function BenchmarksWorkspace({
               <div className="mt-4 h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis dataKey="scale" fontSize={12} />
-                    <YAxis fontSize={12} unit="ms" />
-                    <Tooltip />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
+                    <XAxis dataKey="scale" fontSize={12} stroke="var(--chart-axis)" />
+                    <YAxis fontSize={12} unit="ms" stroke="var(--chart-axis)" />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "var(--popover)",
+                        borderColor: "var(--border)",
+                        color: "var(--foreground)",
+                        fontSize: "12px",
+                        borderRadius: "6px",
+                      }}
+                    />
                     <Legend wrapperStyle={{ fontSize: "12px" }} />
-                    <Bar dataKey="Indexed (BTREE / GIN)" fill="#2563eb" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="Unindexed (Seq Scan)" fill="#e11d48" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="Indexed (BTREE / GIN)" fill="var(--chart-info)" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="Unindexed (Seq Scan)" fill="var(--chart-danger)" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -457,11 +465,11 @@ export function BenchmarksWorkspace({
       </div>
 
       {/* Preserved Benchmark Results Table */}
-      <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+      <div className="rounded-lg border border-zinc-200 bg-white p-5 dark:border-[#292929] dark:bg-[#141414]">
         <h2 className="text-sm font-semibold">Recorded Benchmark History ({runs.length})</h2>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
-            <thead className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+            <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-[#292929] dark:bg-[#1B1B1B] dark:text-[#A3A3A3]">
               <tr>
                 <th className="px-3 py-2">Scale &amp; Strategy</th>
                 <th className="px-3 py-2">Profile / Query</th>
@@ -472,10 +480,10 @@ export function BenchmarksWorkspace({
                 <th className="px-3 py-2">Executed</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+            <tbody className="divide-y divide-zinc-200 dark:divide-[#292929]">
               {runs.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-3 py-6 text-center text-slate-500">
+                  <td colSpan={7} className="px-3 py-6 text-center text-zinc-500">
                     No benchmark runs persisted yet.
                   </td>
                 </tr>
@@ -498,7 +506,7 @@ export function BenchmarksWorkspace({
                     </td>
                     <td className="px-3 py-2.5">
                       <div className="font-mono text-[11px]">{r.filterProfile}</div>
-                      <div className="text-[11px] text-slate-500">{r.queryText}</div>
+                      <div className="text-[11px] text-zinc-500">{r.queryText}</div>
                     </td>
                     <td className="px-3 py-2.5 text-[11px]">
                       {r.isWarmRun ? "Warm" : "Cold"} ({r.iterations}x)
@@ -510,7 +518,7 @@ export function BenchmarksWorkspace({
                     <td className="px-3 py-2.5 font-mono">
                       {r.avgApiMs}ms / {r.avgClientMs > 0 ? `${r.avgClientMs}ms` : "—"}
                     </td>
-                    <td className="px-3 py-2.5 text-[11px] text-slate-500">
+                    <td className="px-3 py-2.5 text-[11px] text-zinc-500">
                       <div>{r.executedBy.name}</div>
                       <div>
                         <FormattedDateTime value={r.createdAt} />
