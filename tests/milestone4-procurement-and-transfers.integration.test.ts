@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { hasPermission, PERMISSIONS, SelfApprovalError } from "@/lib/rbac";
@@ -480,6 +481,151 @@ describe(
       ]);
 
       expect(balDest.quantityOnHand).toBe(8);
+      expect(recon.isReconciled).toBe(true);
+      expect(recon.discrepancyCount).toBe(0);
+    });
+
+    it("rolls back GRN and Transfer dispatch atomically on P2028 and recovers cleanly on transient retry (REL-06)", async () => {
+      const prod = await createProductOp(imUser, {
+        sku: `TST-M4-REL06-${randomUUID().slice(0, 6).toUpperCase()}`,
+        name: "REL-06 GRN/Transfer Rollback Product",
+        categoryId,
+        preferredSupplierId: supplierId,
+        unit: "PCS",
+        costPrice: 100,
+        sellingPrice: 150,
+        minStockLevel: 2,
+        reorderQty: 10,
+        openingWarehouseId: whMainId,
+        openingQty: 5,
+      });
+      createdProductIds.push(prod.id);
+
+      const po = await createPurchaseOrderOp(pmUser, {
+        supplierId,
+        warehouseId: whMainId,
+        idempotencyKey: `po-rel06-${randomUUID()}`,
+        items: [{ productId: prod.id, orderedQty: 10, unitCost: 120 }],
+      });
+      createdPoIds.push(po.id);
+      await resolvePurchaseOrderOp(adminUser, po.id, "APPROVE");
+      const poItemId = po.items[0]!.id;
+
+      // 1. Exhausted P2028 on GRN rolls back completely (PO stays APPROVED, stock stays 5)
+      await expect(
+        createGoodsReceiptOp(
+          skUser,
+          {
+            poId: po.id,
+            idempotencyKey: `grn-fail-${randomUUID()}`,
+            items: [
+              {
+                poItemId,
+                receivedQty: 4,
+                acceptedQty: 4,
+                damagedQty: 0,
+                rejectedQty: 0,
+                excessQty: 0,
+              },
+            ],
+          },
+          {
+            maxAttempts: 1,
+            runTx: async (cb, txOpts) =>
+              prisma.$transaction(async (tx) => {
+                await cb(tx);
+                throw new Prisma.PrismaClientKnownRequestError(
+                  "Transaction already closed",
+                  { code: "P2028", clientVersion: "6.6.0" },
+                );
+              }, txOpts),
+          },
+        ),
+      ).rejects.toThrow("Transaction already closed");
+
+      const poUnchanged = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id } });
+      expect(poUnchanged.status).toBe("APPROVED");
+
+      // 2. Single-attempt transient P2028 on GRN rolls back & succeeds cleanly on attempt 2
+      let grnAttempts = 0;
+      const grn = await createGoodsReceiptOp(
+        skUser,
+        {
+          poId: po.id,
+          idempotencyKey: `grn-rec-${randomUUID()}`,
+          items: [
+            {
+              poItemId,
+              receivedQty: 4,
+              acceptedQty: 4,
+              damagedQty: 0,
+              rejectedQty: 0,
+              excessQty: 0,
+            },
+          ],
+        },
+        {
+          maxAttempts: 2,
+          runTx: async (cb, txOpts) => {
+            grnAttempts += 1;
+            return prisma.$transaction(async (tx) => {
+              const out = await cb(tx);
+              if (grnAttempts === 1) {
+                throw new Prisma.PrismaClientKnownRequestError(
+                  "Transaction already closed",
+                  { code: "P2028", clientVersion: "6.6.0" },
+                );
+              }
+              return out;
+            }, txOpts);
+          },
+        },
+      );
+      createdGrnIds.push(grn.id);
+      expect(grnAttempts).toBe(2);
+
+      // 3. Single-attempt transient P2028 on Transfer dispatch rolls back & succeeds cleanly on attempt 2
+      const trf = await createStockTransferOp(skUser, {
+        sourceWarehouseId: whMainId,
+        destinationWarehouseId: whNorthId,
+        idempotencyKey: `trf-rel06-${randomUUID()}`,
+        items: [{ productId: prod.id, requestedQty: 3 }],
+      });
+      createdTransferIds.push(trf.id);
+      await resolveStockTransferOp(imUser, trf.id, "APPROVE");
+
+      let dspAttempts = 0;
+      const dsp = await dispatchStockTransferOp(
+        skUser,
+        trf.id,
+        `dsp-rel06-${randomUUID()}`,
+        {
+          maxAttempts: 2,
+          runTx: async (cb, txOpts) => {
+            dspAttempts += 1;
+            return prisma.$transaction(async (tx) => {
+              const out = await cb(tx);
+              if (dspAttempts === 1) {
+                throw new Prisma.PrismaClientKnownRequestError(
+                  "Transaction already closed",
+                  { code: "P2028", clientVersion: "6.6.0" },
+                );
+              }
+              return out;
+            }, txOpts);
+          },
+        },
+      );
+      expect(dspAttempts).toBe(2);
+      expect(dsp.status).toBe("DISPATCHED");
+
+      const [balMain, recon] = await Promise.all([
+        prisma.stockBalance.findUniqueOrThrow({
+          where: { productId_warehouseId: { productId: prod.id, warehouseId: whMainId } },
+        }),
+        runStockReconciliation(),
+      ]);
+      expect(balMain.quantityOnHand).toBe(6); // 5 + 4 GRN - 3 Transfer
       expect(recon.isReconciled).toBe(true);
       expect(recon.discrepancyCount).toBe(0);
     });

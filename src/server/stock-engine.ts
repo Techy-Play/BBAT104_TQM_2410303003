@@ -16,7 +16,21 @@ const RETRYABLE_DOC_NUMBER_FIELDS = [
   "issueNumber",
   "adjNumber",
   "movementNumber",
+  "prNumber",
+  "poNumber",
+  "grnNumber",
+  "transferNumber",
 ] as const;
+
+export interface StockTxOptions {
+  maxWait?: number;
+  timeout?: number;
+  maxAttempts?: number;
+  runTx?: <R>(
+    cb: (tx: Prisma.TransactionClient) => Promise<R>,
+    txOpts: { maxWait: number; timeout: number },
+  ) => Promise<R>;
+}
 
 export function isTransientTransactionError(error: unknown): boolean {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
@@ -57,15 +71,7 @@ function isRetryableDocNumberCollision(error: unknown): boolean {
  */
 export async function runStockTransaction<T>(
   fn: (tx: Prisma.TransactionClient) => Promise<T>,
-  options?: {
-    maxWait?: number;
-    timeout?: number;
-    maxAttempts?: number;
-    runTx?: <R>(
-      cb: (tx: Prisma.TransactionClient) => Promise<R>,
-      txOpts: { maxWait: number; timeout: number },
-    ) => Promise<R>;
-  },
+  options?: StockTxOptions,
 ): Promise<T> {
   const maxWait = options?.maxWait ?? 10_000;
   const timeout = options?.timeout ?? 20_000;
