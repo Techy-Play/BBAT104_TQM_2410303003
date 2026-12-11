@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 import { SessionProvider } from "next-auth/react";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { NavigationProgress } from "@/components/navigation-progress";
+import { PwaProvider } from "@/components/pwa-provider";
 
 type Theme = "light" | "dark";
 type ToastType = "success" | "error" | "info";
@@ -67,8 +68,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <SessionProvider>
       <AppUiContext.Provider value={{ theme, toggleTheme, pushToast }}>
-        <NavigationProgress />
-        {children}
+        <PwaProvider>
+          <NavigationProgress />
+          {children}
+        </PwaProvider>
         <div
           aria-live="polite"
           className="fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2 px-4 sm:px-0"
