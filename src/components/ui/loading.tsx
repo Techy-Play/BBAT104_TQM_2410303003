@@ -3,6 +3,7 @@
 import { AlertTriangle, Inbox, Loader2, RefreshCw } from "lucide-react";
 import { type ButtonHTMLAttributes, type ReactNode, useEffect } from "react";
 import { notifyRouteSkeletonUnmount } from "@/components/navigation-progress";
+import { usePwaOptional } from "@/components/pwa-provider";
 
 export function Skeleton({ className = "" }: { className?: string }) {
   return (
@@ -121,22 +122,34 @@ export function DashboardPageSkeleton({
 interface LoadingButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   loading?: boolean;
   loadingText?: string;
+  allowOffline?: boolean;
   children: ReactNode;
 }
 
 export function LoadingButton({
   loading = false,
   loadingText,
+  allowOffline = false,
   disabled,
+  title,
   className = "",
   children,
   ...rest
 }: LoadingButtonProps) {
+  const { connectivity } = usePwaOptional();
+  const offlineBlocked = !allowOffline && connectivity === "offline";
+  const effectiveDisabled = Boolean(loading || disabled || offlineBlocked);
+
   return (
     <button
       {...rest}
-      disabled={loading || disabled}
+      disabled={effectiveDisabled}
       aria-busy={loading}
+      title={
+        offlineBlocked
+          ? "Server connectivity required — unavailable while offline."
+          : title
+      }
       className={`inline-flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
     >
       {loading && (

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { useState } from "react";
 import { useAppUi } from "@/components/providers";
+import { InstallPwaButton } from "@/components/pwa-controls";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -205,10 +206,15 @@ export function LoginForm({
                 </LoadingButton>
               </Field>
 
-              {installSlot && (
+              {installSlot ? (
                 <>
                   <FieldSeparator>Desktop &amp; Mobile App</FieldSeparator>
                   <div>{installSlot}</div>
+                </>
+              ) : (
+                <>
+                  <FieldSeparator>Desktop &amp; Mobile App</FieldSeparator>
+                  <InstallPwaButton variant="login" />
                 </>
               )}
             </FieldGroup>
