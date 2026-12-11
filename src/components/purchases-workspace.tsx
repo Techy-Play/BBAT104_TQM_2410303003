@@ -1,0 +1,742 @@
+"use client";
+
+import type { Role } from "@prisma/client";
+import { ArrowRightCircle, Check, FileText, Plus, ShoppingCart, X } from "lucide-react";
+import { useCallback, useState } from "react";
+import { useAppUi } from "@/components/providers";
+import { LoadingButton } from "@/components/ui/loading";
+
+interface OptionRef {
+  id: string;
+  code: string;
+  name: string;
+}
+
+interface ProductOption {
+  id: string;
+  sku: string;
+  name: string;
+  unit: string;
+  costPrice: number;
+  weightedAvgCost: number;
+}
+
+export interface PrRow {
+  id: string;
+  prNumber: string;
+  status: "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "CONVERTED";
+  notes: string | null;
+  createdAt: string;
+  warehouse: OptionRef;
+  requestedBy: { id: string; name: string; role: Role };
+  approvedBy: { id: string; name: string; role: Role } | null;
+  purchaseOrder: { id: string; poNumber: string } | null;
+  items: Array<{
+    id: string;
+    productId: string;
+    requestedQty: number;
+    estimatedUnitCost: number;
+    product: { id: string; sku: string; name: string; unit: string };
+  }>;
+}
+
+export interface PoRow {
+  id: string;
+  poNumber: string;
+  status:
+    | "DRAFT"
+    | "PENDING_APPROVAL"
+    | "APPROVED"
+    | "PARTIALLY_RECEIVED"
+    | "RECEIVED"
+    | "CANCELLED";
+  totalAmount: number;
+  expectedDeliveryDate: string | null;
+  createdAt: string;
+  supplier: OptionRef & { status: string };
+  warehouse: OptionRef;
+  pr: { id: string; prNumber: string } | null;
+  createdBy: { id: string; name: string; role: Role };
+  approvedBy: { id: string; name: string; role: Role } | null;
+  items: Array<{
+    id: string;
+    productId: string;
+    orderedQty: number;
+    receivedAcceptedQty: number;
+    unitCost: number;
+    product: { id: string; sku: string; name: string; unit: string };
+  }>;
+}
+
+function makeKey(prefix: string) {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+export function PurchasesWorkspace({
+  currentUserId,
+  userRole,
+  currencySymbol,
+  warehouses,
+  activeSuppliers,
+  activeProducts,
+  initialPrs,
+  initialPos,
+}: {
+  currentUserId: string;
+  userRole: Role;
+  currencySymbol: string;
+  warehouses: OptionRef[];
+  activeSuppliers: OptionRef[];
+  activeProducts: ProductOption[];
+  initialPrs: PrRow[];
+  initialPos: PoRow[];
+}) {
+  const { pushToast } = useAppUi();
+  const [tab, setTab] = useState<"prs" | "pos">("prs");
+
+  const canCreatePr = true; // All 4 roles have PR_CREATE
+  const canApprovePr = userRole === "ADMIN" || userRole === "PURCHASE_MANAGER";
+  const canCreatePo = userRole === "ADMIN" || userRole === "PURCHASE_MANAGER";
+  const canApprovePo = userRole === "ADMIN";
+
+  const [prs, setPrs] = useState<PrRow[]>(initialPrs);
+  const [pos, setPos] = useState<PoRow[]>(initialPos);
+
+  // Create PR state
+  const [prWhId, setPrWhId] = useState(warehouses[0]?.id ?? "");
+  const [prProdId, setPrProdId] = useState(activeProducts[0]?.id ?? "");
+  const [prQty, setPrQty] = useState("20");
+  const [prNotes, setPrNotes] = useState("");
+  const [prKey, setPrKey] = useState(() => makeKey("pr"));
+  const [creatingPr, setCreatingPr] = useState(false);
+
+  // Create PO state
+  const [poPrId, setPoPrId] = useState("");
+  const [poSupplierId, setPoSupplierId] = useState(activeSuppliers[0]?.id ?? "");
+  const [poWhId, setPoWhId] = useState(warehouses[0]?.id ?? "");
+  const [poProdId, setPoProdId] = useState(activeProducts[0]?.id ?? "");
+  const [poQty, setPoQty] = useState("20");
+  const [poUnitCost, setPoUnitCost] = useState(String(activeProducts[0]?.costPrice ?? 100));
+  const [poExpectedDate, setPoExpectedDate] = useState("");
+  const [poNotes, setPoNotes] = useState("");
+  const [poKey, setPoKey] = useState(() => makeKey("po"));
+  const [creatingPo, setCreatingPo] = useState(false);
+  const [busyDocId, setBusyDocId] = useState<string | null>(null);
+
+  const reloadAll = useCallback(async () => {
+    const [prRes, poRes] = await Promise.all([
+      fetch("/api/purchases/requests"),
+      fetch("/api/purchases/orders"),
+    ]);
+    if (prRes.ok) setPrs((await prRes.json()).purchaseRequests);
+    if (poRes.ok) setPos((await poRes.json()).purchaseOrders);
+  }, []);
+
+  async function handleCreatePr(e: React.FormEvent) {
+    e.preventDefault();
+    setCreatingPr(true);
+    try {
+      const res = await fetch("/api/purchases/requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          warehouseId: prWhId,
+          idempotencyKey: prKey,
+          notes: prNotes,
+          items: [{ productId: prProdId, requestedQty: Number(prQty) }],
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        pushToast({ type: "error", title: "PR failed", message: data.error });
+        return;
+      }
+      pushToast({
+        type: "success",
+        title: "Purchase Request created",
+        message: data.purchaseRequest.prNumber,
+      });
+      setPrNotes("");
+      setPrKey(makeKey("pr"));
+      await reloadAll();
+    } catch {
+      pushToast({ type: "error", title: "Network error", message: "Failed to create PR." });
+    } finally {
+      setCreatingPr(false);
+    }
+  }
+
+  async function handleResolvePr(id: string, decision: "APPROVE" | "REJECT") {
+    setBusyDocId(id);
+    try {
+      const res = await fetch(`/api/purchases/requests/${id}/resolve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        pushToast({ type: "error", title: "PR action rejected", message: data.error });
+        return;
+      }
+      pushToast({
+        type: "success",
+        title: `PR ${decision === "APPROVE" ? "approved" : "rejected"}`,
+        message: data.purchaseRequest.prNumber,
+      });
+      await reloadAll();
+    } finally {
+      setBusyDocId(null);
+    }
+  }
+
+  function prefillPoFromPr(pr: PrRow) {
+    setPoPrId(pr.id);
+    setPoWhId(pr.warehouse.id);
+    const firstItem = pr.items[0];
+    if (firstItem) {
+      setPoProdId(firstItem.productId);
+      setPoQty(String(firstItem.requestedQty));
+      setPoUnitCost(String(firstItem.estimatedUnitCost));
+    }
+    setTab("pos");
+  }
+
+  async function handleCreatePo(e: React.FormEvent) {
+    e.preventDefault();
+    setCreatingPo(true);
+    try {
+      const linkedPr = prs.find((p) => p.id === poPrId);
+      const items =
+        linkedPr && linkedPr.items.length > 1
+          ? linkedPr.items.map((it) => ({
+              productId: it.productId,
+              orderedQty: it.requestedQty,
+              unitCost: it.estimatedUnitCost,
+            }))
+          : [
+              {
+                productId: poProdId,
+                orderedQty: Number(poQty),
+                unitCost: Number(poUnitCost),
+              },
+            ];
+
+      const res = await fetch("/api/purchases/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prId: poPrId || undefined,
+          supplierId: poSupplierId,
+          warehouseId: poWhId,
+          idempotencyKey: poKey,
+          expectedDeliveryDate: poExpectedDate || undefined,
+          notes: poNotes,
+          items,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        pushToast({ type: "error", title: "PO failed", message: data.error });
+        return;
+      }
+      pushToast({
+        type: "success",
+        title: "Purchase Order prepared",
+        message: `${data.purchaseOrder.poNumber} awaiting Admin approval`,
+      });
+      setPoPrId("");
+      setPoNotes("");
+      setPoKey(makeKey("po"));
+      await reloadAll();
+    } catch {
+      pushToast({ type: "error", title: "Network error", message: "Failed to create PO." });
+    } finally {
+      setCreatingPo(false);
+    }
+  }
+
+  async function handleResolvePo(id: string, decision: "APPROVE" | "REJECT") {
+    setBusyDocId(id);
+    try {
+      const res = await fetch(`/api/purchases/orders/${id}/resolve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        pushToast({ type: "error", title: "PO action rejected", message: data.error });
+        return;
+      }
+      pushToast({
+        type: "success",
+        title: decision === "APPROVE" ? "PO Approved for Receiving" : "PO Cancelled",
+        message: data.purchaseOrder.poNumber,
+      });
+      await reloadAll();
+    } finally {
+      setBusyDocId(null);
+    }
+  }
+
+  const approvedPrs = prs.filter((p) => p.status === "APPROVED");
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-5">
+      <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+          Procurement: Purchase Requests &amp; Purchase Orders
+        </h1>
+        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+          Universal no-self-approval enforced across PR approvals (Purchase Manager / Admin) and PO
+          approvals (Admin only). Inactive suppliers and products are blocked.
+        </p>
+
+        <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+          <button
+            type="button"
+            onClick={() => setTab("prs")}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ${
+              tab === "prs"
+                ? "bg-blue-600 text-white"
+                : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
+            }`}
+          >
+            <FileText className="h-3.5 w-3.5" />
+            <span>Purchase Requests ({prs.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("pos")}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ${
+              tab === "pos"
+                ? "bg-blue-600 text-white"
+                : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
+            }`}
+          >
+            <ShoppingCart className="h-3.5 w-3.5" />
+            <span>Purchase Orders ({pos.length})</span>
+          </button>
+        </div>
+      </div>
+
+      {tab === "prs" && (
+        <div className="grid gap-6 lg:grid-cols-12">
+          {canCreatePr && (
+            <form
+              onSubmit={handleCreatePr}
+              className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 lg:col-span-4 dark:border-slate-800 dark:bg-slate-900"
+            >
+              <div className="flex items-center gap-2">
+                <Plus className="h-4 w-4 text-blue-600" />
+                <h2 className="text-sm font-semibold">Raise Purchase Request</h2>
+              </div>
+              <div>
+                <label className="block text-xs font-medium">Target Warehouse *</label>
+                <select
+                  value={prWhId}
+                  onChange={(e) => setPrWhId(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                >
+                  {warehouses.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.code} — {w.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium">Active Product *</label>
+                <select
+                  value={prProdId}
+                  onChange={(e) => setPrProdId(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                >
+                  {activeProducts.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.sku} — {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium">Requested Qty *</label>
+                <input
+                  type="number"
+                  min="1"
+                  required
+                  value={prQty}
+                  onChange={(e) => setPrQty(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium">Notes</label>
+                <input
+                  type="text"
+                  value={prNotes}
+                  onChange={(e) => setPrNotes(e.target.value)}
+                  placeholder="Reorder replenishment"
+                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                />
+              </div>
+              <LoadingButton
+                type="submit"
+                loading={creatingPr}
+                loadingText="Submitting..."
+                className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
+              >
+                Submit Purchase Request
+              </LoadingButton>
+            </form>
+          )}
+
+          <div className="rounded-xl border border-slate-200 bg-white p-5 lg:col-span-8 dark:border-slate-800 dark:bg-slate-900">
+            <h2 className="text-sm font-semibold">Purchase Request Queue</h2>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+                  <tr>
+                    <th className="px-3 py-2">PR #</th>
+                    <th className="px-3 py-2">Warehouse &amp; Items</th>
+                    <th className="px-3 py-2">Status</th>
+                    <th className="px-3 py-2 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                  {prs.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="px-3 py-6 text-center text-slate-500">
+                        No purchase requests yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    prs.map((pr) => {
+                      const canResolveThis =
+                        canApprovePr &&
+                        pr.status === "PENDING_APPROVAL" &&
+                        pr.requestedBy.id !== currentUserId;
+                      return (
+                        <tr key={pr.id}>
+                          <td className="px-3 py-2.5 align-top">
+                            <div className="font-mono font-semibold">{pr.prNumber}</div>
+                            <div className="text-[11px] text-slate-500">
+                              By {pr.requestedBy.name}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 align-top">
+                            <div className="font-mono">{pr.warehouse.code}</div>
+                            {pr.items.map((it) => (
+                              <div key={it.id} className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                                {it.product.sku}: {it.requestedQty} {it.product.unit}
+                              </div>
+                            ))}
+                          </td>
+                          <td className="px-3 py-2.5 align-top">
+                            <span
+                              className={`inline-block rounded px-2 py-0.5 text-[11px] font-medium ${
+                                pr.status === "APPROVED" || pr.status === "CONVERTED"
+                                  ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                  : pr.status === "PENDING_APPROVAL"
+                                    ? "bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                                    : "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+                              }`}
+                            >
+                              {pr.status}
+                            </span>
+                            {pr.purchaseOrder && (
+                              <div className="mt-1 font-mono text-[11px] text-blue-600">
+                                → {pr.purchaseOrder.poNumber}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 text-right align-top">
+                            {pr.status === "PENDING_APPROVAL" && canResolveThis && (
+                              <div className="inline-flex gap-1.5">
+                                <LoadingButton
+                                  type="button"
+                                  loading={busyDocId === pr.id}
+                                  loadingText="..."
+                                  onClick={() => void handleResolvePr(pr.id, "APPROVE")}
+                                  className="rounded bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-700"
+                                >
+                                  <Check className="h-3 w-3" /> Approve
+                                </LoadingButton>
+                                <LoadingButton
+                                  type="button"
+                                  loading={busyDocId === pr.id}
+                                  loadingText="..."
+                                  onClick={() => void handleResolvePr(pr.id, "REJECT")}
+                                  className="rounded bg-rose-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
+                                >
+                                  <X className="h-3 w-3" /> Reject
+                                </LoadingButton>
+                              </div>
+                            )}
+                            {pr.status === "PENDING_APPROVAL" &&
+                              pr.requestedBy.id === currentUserId && (
+                                <span className="text-[11px] text-slate-400">
+                                  Self-approval blocked
+                                </span>
+                              )}
+                            {pr.status === "APPROVED" && canCreatePo && (
+                              <button
+                                type="button"
+                                onClick={() => prefillPoFromPr(pr)}
+                                className="inline-flex items-center gap-1 rounded border border-blue-600 px-2 py-1 text-[11px] font-medium text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                              >
+                                <ArrowRightCircle className="h-3 w-3" /> Convert to PO
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === "pos" && (
+        <div className="grid gap-6 lg:grid-cols-12">
+          {canCreatePo && (
+            <form
+              onSubmit={handleCreatePo}
+              className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 lg:col-span-4 dark:border-slate-800 dark:bg-slate-900"
+            >
+              <h2 className="text-sm font-semibold">Prepare Purchase Order</h2>
+              <div>
+                <label className="block text-xs font-medium">
+                  Link Approved PR (Optional)
+                </label>
+                <select
+                  value={poPrId}
+                  onChange={(e) => setPoPrId(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                >
+                  <option value="">Standalone PO</option>
+                  {approvedPrs.map((pr) => (
+                    <option key={pr.id} value={pr.id}>
+                      {pr.prNumber} ({pr.warehouse.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium">Active Supplier *</label>
+                <select
+                  value={poSupplierId}
+                  onChange={(e) => setPoSupplierId(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                >
+                  {activeSuppliers.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.code} — {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium">Destination Warehouse *</label>
+                <select
+                  value={poWhId}
+                  onChange={(e) => setPoWhId(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                >
+                  {warehouses.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.code} — {w.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium">Active Product *</label>
+                <select
+                  value={poProdId}
+                  onChange={(e) => {
+                    const p = activeProducts.find((x) => x.id === e.target.value);
+                    setPoProdId(e.target.value);
+                    if (p) setPoUnitCost(String(p.costPrice));
+                  }}
+                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                >
+                  {activeProducts.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.sku} — {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-medium">Ordered Qty *</label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={poQty}
+                    onChange={(e) => setPoQty(e.target.value)}
+                    className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium">
+                    Unit Cost ({currencySymbol}) *
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    required
+                    value={poUnitCost}
+                    onChange={(e) => setPoUnitCost(e.target.value)}
+                    className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium">Expected Delivery</label>
+                <input
+                  type="date"
+                  value={poExpectedDate}
+                  onChange={(e) => setPoExpectedDate(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                />
+              </div>
+              <LoadingButton
+                type="submit"
+                loading={creatingPo}
+                loadingText="Creating PO..."
+                className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
+              >
+                Create Purchase Order
+              </LoadingButton>
+            </form>
+          )}
+
+          <div
+            className={`rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 ${
+              canCreatePo ? "lg:col-span-8" : "lg:col-span-12"
+            }`}
+          >
+            <h2 className="text-sm font-semibold">Purchase Orders</h2>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+                  <tr>
+                    <th className="px-3 py-2">PO #</th>
+                    <th className="px-3 py-2">Supplier &amp; WH</th>
+                    <th className="px-3 py-2">Items (Accepted/Ordered)</th>
+                    <th className="px-3 py-2">Status</th>
+                    <th className="px-3 py-2 text-right">Admin Approval</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                  {pos.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-3 py-6 text-center text-slate-500">
+                        No purchase orders created yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    pos.map((po) => {
+                      const canApproveThis =
+                        canApprovePo &&
+                        po.status === "PENDING_APPROVAL" &&
+                        po.createdBy.id !== currentUserId;
+                      return (
+                        <tr key={po.id}>
+                          <td className="px-3 py-2.5 align-top">
+                            <div className="font-mono font-semibold">{po.poNumber}</div>
+                            <div className="font-mono text-[11px] text-slate-500">
+                              {currencySymbol}
+                              {po.totalAmount.toLocaleString("en-IN")}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 align-top">
+                            <div>{po.supplier.name}</div>
+                            <div className="font-mono text-[11px] text-slate-500">
+                              → {po.warehouse.code}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 align-top font-mono text-[11px]">
+                            {po.items.map((it) => (
+                              <div key={it.id}>
+                                {it.product.sku}: {it.receivedAcceptedQty}/{it.orderedQty} @{" "}
+                                {currencySymbol}
+                                {it.unitCost}
+                              </div>
+                            ))}
+                          </td>
+                          <td className="px-3 py-2.5 align-top">
+                            <span
+                              className={`inline-block rounded px-2 py-0.5 text-[11px] font-medium ${
+                                po.status === "APPROVED" || po.status === "RECEIVED"
+                                  ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                  : po.status === "PARTIALLY_RECEIVED"
+                                    ? "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
+                                    : po.status === "PENDING_APPROVAL"
+                                      ? "bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                                      : "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+                              }`}
+                            >
+                              {po.status}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2.5 text-right align-top">
+                            {po.status === "PENDING_APPROVAL" ? (
+                              canApproveThis ? (
+                                <div className="inline-flex gap-1.5">
+                                  <LoadingButton
+                                    type="button"
+                                    loading={busyDocId === po.id}
+                                    loadingText="..."
+                                    onClick={() => void handleResolvePo(po.id, "APPROVE")}
+                                    className="rounded bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-700"
+                                  >
+                                    Approve PO
+                                  </LoadingButton>
+                                  <LoadingButton
+                                    type="button"
+                                    loading={busyDocId === po.id}
+                                    loadingText="..."
+                                    onClick={() => void handleResolvePo(po.id, "REJECT")}
+                                    className="rounded bg-rose-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
+                                  >
+                                    Cancel
+                                  </LoadingButton>
+                                </div>
+                              ) : (
+                                <span className="text-[11px] text-slate-400">
+                                  {po.createdBy.id === currentUserId
+                                    ? "Self-approval blocked"
+                                    : "Admin approval required"}
+                                </span>
+                              )
+                            ) : (
+                              <span className="text-[11px] text-slate-500">
+                                {po.approvedBy ? `By ${po.approvedBy.name}` : "—"}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

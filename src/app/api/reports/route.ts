@@ -1,0 +1,123 @@
+import { NextResponse } from "next/server";
+import { requireAuth } from "@/lib/auth";
+import {
+  buildCsvBuffer,
+  buildPdfBuffer,
+  buildXlsxBuffer,
+} from "@/lib/export-utils";
+import { prisma } from "@/lib/prisma";
+import { PERMISSIONS } from "@/lib/rbac";
+import { handleApiError, reportQuerySchema } from "@/lib/validations";
+import { generateReport } from "@/server/reports";
+
+export async function GET(request: Request) {
+  const apiStart = performance.now();
+  try {
+    const actor = await requireAuth(PERMISSIONS.REPORTS_VIEW, {
+      resource: "GET /api/reports",
+    });
+
+    const { searchParams } = new URL(request.url);
+    const parsed = reportQuerySchema.parse({
+      type: searchParams.get("type") ?? undefined,
+      format: searchParams.get("format") ?? undefined,
+      warehouseId: searchParams.get("warehouseId") ?? undefined,
+      categoryId: searchParams.get("categoryId") ?? undefined,
+      supplierId: searchParams.get("supplierId") ?? undefined,
+      dateFrom: searchParams.get("dateFrom") ?? undefined,
+      dateTo: searchParams.get("dateTo") ?? undefined,
+      q: searchParams.get("q") ?? undefined,
+    });
+
+    // Decision 1 (DEC-21): Enforce REPORTS_EXPORT server-side on CSV/XLSX/PDF exports.
+    // STOREKEEPER has REPORTS_VIEW only and receives HTTP 403 + AuditLog(AUTH_DENIED).
+    if (parsed.format !== "json") {
+      await requireAuth(PERMISSIONS.REPORTS_EXPORT, {
+        resource: `GET /api/reports?type=${parsed.type}&format=${parsed.format}`,
+      });
+    }
+
+    const report = await generateReport({
+      type: parsed.type,
+      warehouseId: parsed.warehouseId || undefined,
+      categoryId: parsed.categoryId || undefined,
+      supplierId: parsed.supplierId || undefined,
+      dateFrom: parsed.dateFrom || undefined,
+      dateTo: parsed.dateTo || undefined,
+      q: parsed.q || undefined,
+    });
+
+    if (parsed.format === "json") {
+      const apiMs = Number((performance.now() - apiStart).toFixed(2));
+      return NextResponse.json({
+        ...report,
+        totalRows: report.rows.length,
+        timing: {
+          dbMs: report.dbMs,
+          apiMs: Math.max(report.dbMs, apiMs),
+        },
+      });
+    }
+
+    const stamp = new Date().toISOString().slice(0, 10);
+    const baseName = `stockflow-${report.type}-report-${stamp}`;
+
+    await prisma.auditLog.create({
+      data: {
+        entityType: "REPORT",
+        entityId: `${report.type}:${parsed.format.toUpperCase()}`,
+        action: "REPORT_EXPORTED",
+        actorId: actor.id,
+        reason: `Exported ${report.rows.length} rows of ${report.type} report as ${parsed.format.toUpperCase()}`,
+      },
+    });
+
+    if (parsed.format === "csv") {
+      const buf = buildCsvBuffer(report.columns, report.rows);
+      return new NextResponse(new Uint8Array(buf), {
+        status: 200,
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="${baseName}.csv"`,
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
+
+    if (parsed.format === "xlsx") {
+      const buf = await buildXlsxBuffer({
+        title: report.title,
+        subtitle: report.subtitle,
+        sheetName: report.type,
+        headers: report.columns,
+        rows: report.rows,
+      });
+      return new NextResponse(new Uint8Array(buf), {
+        status: 200,
+        headers: {
+          "Content-Type":
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "Content-Disposition": `attachment; filename="${baseName}.xlsx"`,
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
+
+    const pdfBuf = buildPdfBuffer({
+      title: report.title,
+      subtitle: report.subtitle,
+      headers: report.columns,
+      rows: report.rows,
+    });
+    return new NextResponse(new Uint8Array(pdfBuf), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename="${baseName}.pdf"`,
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}

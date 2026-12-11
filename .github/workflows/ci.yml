@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  quality-checks:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: stockflow_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d stockflow_ci"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/stockflow_ci"
+      DIRECT_URL: "postgresql://postgres:postgres@localhost:5432/stockflow_ci"
+      AUTH_SECRET: "ci-disposable-test-secret-key-32-chars-minimum"
+      NODE_ENV: "test"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate Prisma schema
+        run: npx prisma validate
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Apply Prisma migrations to disposable CI database
+        run: npx prisma migrate deploy
+
+      - name: Seed CI baseline & isolated benchmark datasets
+        run: |
+          npm run prisma:seed
+          npm run prisma:seed:benchmarks
+
+      - name: Run unit tests
+        run: npm run test:unit
+
+      - name: Run database integration tests
+        run: npm run test:integration
+
+      - name: Production build check
+        run: npm run build

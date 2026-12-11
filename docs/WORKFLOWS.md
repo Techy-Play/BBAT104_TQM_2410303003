@@ -17,8 +17,9 @@
 | Prepare Purchase Order (PO) | ✅ | ❌ (View) | ✅ | ❌ (View) |
 | Approve Purchase Order (not own PO) | ✅ | ❌ | ❌ | ❌ |
 | Record Physical Goods Receipt (GRN) | ✅ | ❌ (View) | ❌ (View) | ✅ |
-| Verify GRN Discrepancy (Damaged / Rejected / Excess) | ✅ | ✅ | ❌ | ❌ |
-| Material Issue & Material Return | ✅ | ✅ | ❌ | ✅ |
+| Verify GRN Discrepancy (Damaged / Rejected / Excess, not own GRN) | ✅ | ✅ | ❌ | ❌ |
+| Material Issue (normal) & Material Return | ✅ | ✅ | ❌ | ✅ |
+| Approve Large Material Issue (above threshold, not own issue) | ✅ | ✅ | ❌ | ❌ |
 | Submit Stock Adjustment / Damage / Loss Request | ✅ | ✅ | ❌ | ✅ |
 | Approve Normal Stock Adjustment (below threshold, not own) | ✅ | ✅ | ❌ | ❌ |
 | Approve High-Value/Qty Adjustment (above threshold, not own) | ✅ | ❌ | ❌ | ❌ |
@@ -38,7 +39,7 @@
 2. **Poka-Yoke Validations**:
    - Unique `SKU` and unique optional `barcode` verified pre-insert and via DB unique constraints.
    - `sellingPrice >= 0`, `costPrice >= 0`, `minStockLevel >= 0`.
-   - Optional opening stock requires a valid `warehouseId` and `openingQty > 0`.
+   - Optional opening stock accepts a **single optional warehouse** (`warehouseId`) and `openingQty > 0` during initial product creation.
 3. **Atomic DB Transaction**:
    - Insert `Product` (`weightedAvgCost = costPrice`).
    - If `openingQty > 0`, upsert `StockBalance(productId, warehouseId)` with `quantityOnHand = openingQty`, and insert immutable `StockMovement(type = OPENING_STOCK, quantityDelta = +openingQty, previousStock = 0, resultingStock = openingQty, unitCost = costPrice)`.
@@ -63,26 +64,30 @@ flowchart LR
 ```
 
 ### Key Rules & Safeguards
-- **No Self-Approval**: `approvedById !== createdById` enforced on PR approval, PO approval, and GRN discrepancy verification.
+- **Universal No Self-Approval**: `approvedById !== createdById` enforced on PR approval, PO approval, and GRN discrepancy verification across **all** roles (including `ADMIN`).
 - **Duplicate GRN Prevention**: Every GRN submission carries a client-generated `idempotencyKey` (unique constraint) and checks remaining open PO item quantities inside `SELECT ... FOR UPDATE`.
-- **Partial Delivery**: `PurchaseOrderItem.receivedAcceptedQty` accumulates across multiple GRNs; remaining `orderedQty - receivedAcceptedQty` stays open on `PARTIALLY_RECEIVED` POs.
-- **WAC Recalculation**: On GRN confirmation for `acceptedQty > 0`, lock `Product` + all its `StockBalance` rows, compute total existing quantity `Q_old`, and update `Product.weightedAvgCost = ((Q_old * WAC_old) + (acceptedQty * poUnitCost)) / (Q_old + acceptedQty)`.
+- **Split GRN Posting & Discrepancy Verification**:
+  - `acceptedQty` (capped at `orderedQty - receivedAcceptedQty`) posts immediately to `StockBalance` on `STOREKEEPER` GRN confirmation, incrementing `PurchaseOrderItem.receivedAcceptedQty` and writing `StockMovement(GRN_IN)`.
+  - Any `damagedQty`, `rejectedQty`, or `excessQty` enters `DISCREPANCY_PENDING` for verification by `INVENTORY_MANAGER` or `ADMIN` (not the GRN receiver).
+  - For **excess**, the verifier can either **approve into stock** (updating `StockBalance`, Global WAC, `PurchaseOrderItem`, and `StockMovement(GRN_IN)`) or **mark returned to supplier**. Damaged/rejected items are marked returned to supplier or written off with a linked `DefectLog`.
+- **Partial Delivery**: Undelivered quantities (`orderedQty - receivedAcceptedQty`) stay open on `PARTIALLY_RECEIVED` POs across multiple GRNs.
+- **Global WAC Recalculation**: On GRN stock posting for `acceptedQty > 0` (or verified `excessDecision = APPROVED_INTO_STOCK`), lock `Product` (`SELECT ... FOR UPDATE`), sum existing on-hand quantity `Q_old` across all `StockBalance` rows, and update `Product.weightedAvgCost = Q_old > 0 ? ((Q_old * WAC_old) + (acceptedQty * poUnitCost)) / (Q_old + acceptedQty) : poUnitCost`. WAC never updates on damaged/rejected quantities or PR/PO steps.
 
 ---
 
 ## 4. Workflow 3: Material Issue & Material Return
 
-### Material Issue
-1. `STOREKEEPER` (or `INVENTORY_MANAGER`/`ADMIN`) selects warehouse, recipient department, and items (`qty > 0`).
-2. Inside `prisma.$transaction`:
-   - Check `idempotencyKey` uniqueness.
-   - Sort `(warehouseId, productId)` and lock `StockBalance` via `SELECT ... FOR UPDATE`.
-   - Verify `quantityOnHand >= issuedQty` for every line item; if any fails, rollback entire transaction (`409 Conflict`).
-   - Decrement `StockBalance.quantityOnHand -= issuedQty`.
-   - Create `MaterialIssue` + `MaterialIssueItem` + `StockMovement(ISSUE_OUT, delta = -issuedQty, previousStock, resultingStock)`.
+### Material Issue (Threshold-Governed)
+1. `STOREKEEPER` (or `INVENTORY_MANAGER`/`ADMIN`) selects an active warehouse, recipient department, and **active** products (`qty > 0`, `product.status === ACTIVE`). Inactive products and inactive warehouses are rejected (`400/409`).
+2. Server checks `idempotencyKey` uniqueness, computes `totalQty` and `totalEstimatedValue` using `product.weightedAvgCost`, and compares against `SystemSetting` (`issueQtyThreshold`, `issueValueThreshold`):
+   - **Below/Equal Threshold (`requiresApproval = false`)**: Inside `prisma.$transaction`, sort `(warehouseId, productId)`, create missing `StockBalance` rows via `INSERT ... ON CONFLICT DO NOTHING`, acquire parameterized `SELECT ... FOR UPDATE` locks, verify `quantityOnHand >= issuedQty` for every line item, deduct `StockBalance`, and create `MaterialIssue(status = COMPLETED)` + `MaterialIssueItem` + `StockMovement(ISSUE_OUT)`. Any line failure rolls back the entire transaction.
+   - **Above Threshold (`requiresApproval = true`)**: Create `MaterialIssue(status = PENDING_APPROVAL)` without modifying `StockBalance` or creating `StockMovement`.
+3. **Large Issue Approval (`POST /api/inventory/issues/[id]/resolve`)**:
+   - `INVENTORY_MANAGER` or `ADMIN` (not the creator — universal `assertNotSelfApproval`) approves or rejects.
+   - On approval, execute inside `prisma.$transaction`: verify products remain `ACTIVE`, lock `StockBalance`, verify `quantityOnHand >= issuedQty`, deduct stock, write `StockMovement(ISSUE_OUT, performedById = issue.issuedById, approvedById = actor.id)`, and mark `COMPLETED`.
 
 ### Material Return
-1. User selects an existing `MaterialIssue` (unlinked returns are **rejected**).
+1. User selects an existing **`COMPLETED`** `MaterialIssue` (unlinked returns and returns against `PENDING_APPROVAL`/`REJECTED` issues are **rejected**).
 2. System verifies for each line: `returnQty > 0` and `issueItem.returnedQty + returnQty <= issueItem.issuedQty`.
 3. Inside `prisma.$transaction`:
    - Lock `StockBalance(productId, issue.warehouseId)` and `MaterialIssueItem`.
@@ -112,8 +117,9 @@ flowchart LR
 2. **Approval (`APPROVED`)**: `INVENTORY_MANAGER` or `ADMIN` (not requester) approves.
 3. **Dispatch (`DISPATCHED` — In-Transit State)**: Source `STOREKEEPER` confirms dispatch; transaction locks source `StockBalance`, verifies availability, deducts `dispatchedQty`, sets `StockTransfer.status = DISPATCHED`, and appends `StockMovement(TRANSFER_OUT)`.
 4. **Receipt (`RECEIVED` / `RECEIVED_WITH_DISCREPANCY`)**: Destination `STOREKEEPER` confirms actual `receivedQty <= dispatchedQty`:
-   - Locks destination `StockBalance`, adds `receivedQty`, appends `StockMovement(TRANSFER_IN)`.
-   - Any `transitLossQty = dispatchedQty - receivedQty > 0` requires a `discrepancyReason` and creates a `DefectLog` / audit alert for `INVENTORY_MANAGER` & `ADMIN` review.
+   - Locks destination `StockBalance`, adds `receivedQty`, appends `StockMovement(TRANSFER_IN, delta = +receivedQty)`.
+   - Any `transitLossQty = dispatchedQty - receivedQty > 0` requires a `discrepancyReason`, updates `StockTransferItem.transitLossQty`, appends an audit `StockMovement(TRANSIT_LOSS, quantityDelta = 0, auditQty = transitLossQty)`, and creates a `DefectLog` / audit alert for `INVENTORY_MANAGER` & `ADMIN` review.
+   - Dashboard & valuation views show **On-Hand Valuation** (`SUM(StockBalance.quantityOnHand * Product.weightedAvgCost)`) and **In-Transit Valuation** (`SUM((dispatchedQty - receivedQty - transitLossQty) * Product.weightedAvgCost)` for `DISPATCHED` transfers) separately.
 
 ---
 
@@ -138,8 +144,19 @@ flowchart LR
 
 ---
 
-## 9. Workflow 8: TQM & Quality Hub Integration
+## 9. Workflow 8: Operational Reporting & Secure Exports (`/reports`, `DEC-21`)
 
-- **FMEA & RPN**: Pre-seeded with real inventory/search risks (e.g., concurrent oversell, duplicate GRN, unindexed query latency, self-approval) mapped to live Poka-Yoke controls.
-- **Defect Checksheet → Pareto → Fishbone**: Automated & manual defects (e.g., GRN damage/shortage, transit loss, validation rejections, slow query alerts) flow into `DefectLog`, driving real-time 80/20 Pareto charts and Ishikawa 4M breakdowns.
-- **PDCA & KPIs**: Baseline vs. post-optimization Q13 search metrics and stock accuracy KPIs feed directly into `PdcaAction` evidence logs.
+1. All authenticated roles with `REPORTS_VIEW` can filter and preview the 6 live operational reports (`stock`, `valuation`, `movements`, `low_stock`, `purchases`, `user_activity`) with `dbMs`, `apiMs`, and `clientMs` timings.
+2. When `format=csv | xlsx | pdf` is requested at `GET /api/reports`:
+   - Server enforces `requireAuth(PERMISSIONS.REPORTS_EXPORT)` (`ADMIN`, `INVENTORY_MANAGER`, `PURCHASE_MANAGER` allowed; `STOREKEEPER` rejected with `HTTP 403` and `AuditLog(AUTH_DENIED)`).
+   - `sanitizeSpreadsheetCell()` prefixes potentially dangerous formula prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`) with `'` on CSV & XLSX exports while preserving legitimate numeric types.
+   - Server records `AuditLog(REPORT_EXPORTED)` with report type, format, and row count.
+
+---
+
+## 10. Workflow 9: In-App TQM & Quality Hub (`/tqm`, `DEC-22`)
+
+- **HOQ & Live KPI Strip**: Displays live reconciliation accuracy (`runStockReconciliation()`), 25K indexed vs. unindexed benchmark averages, GRN acceptance rates, open defect counts, and RBAC `AUTH_DENIED` blocks.
+- **Interactive FMEA & RPN Calculator**: `ADMIN` and `INVENTORY_MANAGER` update `severity`, `occurrence`, and `detection` (`1..10`), server recomputes `RPN = S × O × D`, persists to `FmeaItem`, and writes `AuditLog(FMEA_UPDATED)`.
+- **Defect Checksheet → Pareto → 4M Fishbone**: Live `DefectLog` entries (from GRN damaged/rejected items, transfer `TRANSIT_LOSS`, or manual `POST /api/tqm/defects`) drive Pareto 80/20 cumulative calculations and 4M Fishbone branches (`PEOPLE`, `PROCESS`, `SOFTWARE_CODE`, `INFRASTRUCTURE`). Clean empty states display when zero defects exist.
+- **PDCA Improvement Cycles**: Tracks genuine `PLAN -> DO -> CHECK -> ACT -> COMPLETED` interventions linked optionally to `DefectLog` entries and measured before/after metrics.

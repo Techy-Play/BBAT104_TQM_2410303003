@@ -1,0 +1,821 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  ADMIN
+  INVENTORY_MANAGER
+  PURCHASE_MANAGER
+  STOREKEEPER
+}
+
+enum SupplierStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ProductUnit {
+  PCS
+  KG
+  BOX
+  LTR
+  MTR
+  SET
+}
+
+enum ProductStatus {
+  ACTIVE
+  INACTIVE
+  DISCONTINUED
+}
+
+enum StockMovementType {
+  OPENING_STOCK
+  GRN_IN
+  ISSUE_OUT
+  RETURN_IN
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+  DAMAGED_OUT
+  LOST_OUT
+  TRANSFER_OUT
+  TRANSFER_IN
+  TRANSIT_LOSS
+}
+
+enum ReferenceDocType {
+  PRODUCT_INIT
+  GRN
+  MATERIAL_ISSUE
+  MATERIAL_RETURN
+  ADJUSTMENT
+  TRANSFER
+}
+
+enum PurchaseRequestStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  CONVERTED
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+enum GoodsReceiptStatus {
+  CONFIRMED
+  DISCREPANCY_PENDING
+  DISCREPANCY_RESOLVED
+}
+
+enum DiscrepancyStatus {
+  NONE
+  PENDING_VERIFICATION
+  APPROVED_EXCESS
+  RETURNED_OR_WRITTEN_OFF
+}
+
+enum ExcessDecision {
+  NONE
+  PENDING
+  APPROVED_INTO_STOCK
+  RETURNED_TO_SUPPLIER
+}
+
+enum DefectDecision {
+  NONE
+  PENDING
+  RETURNED_TO_SUPPLIER
+  WRITTEN_OFF
+}
+
+enum AdjustmentType {
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+  DAMAGED
+  LOST
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum MaterialIssueStatus {
+  PENDING_APPROVAL
+  COMPLETED
+  REJECTED
+}
+
+enum TransferStatus {
+  REQUESTED
+  APPROVED
+  DISPATCHED
+  RECEIVED
+  RECEIVED_WITH_DISCREPANCY
+  REJECTED
+}
+
+enum BenchmarkSearchMethod {
+  INDEXED_BTREE_GIN
+  UNINDEXED_SEQ_SCAN
+}
+
+enum RootCauseCategory {
+  PEOPLE
+  PROCESS
+  SOFTWARE_CODE
+  INFRASTRUCTURE
+}
+
+enum DefectSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum DefectStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  VERIFIED
+}
+
+enum PdcaStage {
+  PLAN
+  DO
+  CHECK
+  ACT
+  COMPLETED
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         Role     @default(STOREKEEPER)
+  isActive     Boolean  @default(true)
+  tokenVersion Int      @default(1)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  auditLogs              AuditLog[]
+  updatedSettings        SystemSetting[]
+  createdProducts        Product[]
+  requestedPRs           PurchaseRequest[]      @relation("PRRequester")
+  approvedPRs            PurchaseRequest[]      @relation("PRApprover")
+  createdPOs             PurchaseOrder[]        @relation("POCreator")
+  approvedPOs            PurchaseOrder[]        @relation("POApprover")
+  receivedGRNs           GoodsReceipt[]         @relation("GRNReceiver")
+  verifiedGRNs           GoodsReceipt[]         @relation("GRNVerifier")
+  issuedMaterials        MaterialIssue[]        @relation("IssueCreator")
+  approvedIssues         MaterialIssue[]        @relation("IssueApprover")
+  returnedMaterials      MaterialReturn[]
+  requestedAdjustments   StockAdjustment[]      @relation("AdjRequester")
+  approvedAdjustments    StockAdjustment[]      @relation("AdjApprover")
+  requestedTransfers     StockTransfer[]        @relation("TransferRequester")
+  approvedTransfers      StockTransfer[]        @relation("TransferApprover")
+  dispatchedTransfers    StockTransfer[]        @relation("TransferDispatcher")
+  receivedTransfers      StockTransfer[]        @relation("TransferReceiver")
+  performedMovements     StockMovement[]        @relation("MovementPerformer")
+  approvedMovements      StockMovement[]        @relation("MovementApprover")
+  savedSearchPresets     SavedSearchPreset[]
+  executedBenchmarks     PerformanceBenchmark[]
+  reportedDefects        DefectLog[]
+  ownedPdcaActions       PdcaAction[]
+
+  @@index([role, isActive])
+}
+
+model SystemSetting {
+  id                       String   @id @default("GLOBAL")
+  currencyCode             String   @default("INR")
+  currencySymbol           String   @default("₹")
+  adjustmentQtyThreshold   Int      @default(25)
+  adjustmentValueThreshold Decimal  @default(10000.00) @db.Decimal(12, 2)
+  issueQtyThreshold        Int      @default(25)
+  issueValueThreshold      Decimal  @default(10000.00) @db.Decimal(12, 2)
+  updatedById              String?
+  updatedAt                DateTime @updatedAt
+
+  updatedBy User? @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  entityType String
+  entityId   String
+  action     String
+  actorId    String?
+  reason     String?
+  beforeJson Json?
+  afterJson  Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId, createdAt(sort: Desc)])
+  @@index([actorId, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+}
+
+model Category {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+
+  products Product[]
+}
+
+model Supplier {
+  id            String         @id @default(uuid())
+  code          String         @unique
+  name          String
+  contactPerson String
+  email         String
+  phone         String
+  address       String?
+  leadTimeDays  Int            @default(7)
+  status        SupplierStatus @default(ACTIVE)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  preferredProducts Product[]
+  purchaseOrders    PurchaseOrder[]
+
+  @@index([status, name])
+}
+
+model Product {
+  id                  String        @id @default(uuid())
+  sku                 String        @unique
+  barcode             String?       @unique
+  name                String
+  description         String?
+  categoryId          String
+  preferredSupplierId String?
+  unit                ProductUnit   @default(PCS)
+  costPrice           Decimal       @db.Decimal(12, 2)
+  weightedAvgCost     Decimal       @db.Decimal(12, 4)
+  sellingPrice        Decimal       @db.Decimal(12, 2)
+  minStockLevel       Int           @default(10)
+  reorderQty          Int           @default(50)
+  status              ProductStatus @default(ACTIVE)
+  createdById         String
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  category          Category              @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  preferredSupplier Supplier?             @relation(fields: [preferredSupplierId], references: [id], onDelete: SetNull)
+  createdBy         User                  @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  stockBalances     StockBalance[]
+  stockMovements    StockMovement[]
+  prItems           PurchaseRequestItem[]
+  poItems           PurchaseOrderItem[]
+  grnItems          GoodsReceiptItem[]
+  issueItems        MaterialIssueItem[]
+  returnItems       MaterialReturnItem[]
+  adjustments       StockAdjustment[]
+  transferItems     StockTransferItem[]
+
+  @@index([categoryId, status])
+  @@index([preferredSupplierId])
+  @@index([createdAt(sort: Desc), id])
+  @@index([updatedAt(sort: Desc), id])
+  @@index([weightedAvgCost, sellingPrice])
+  @@index([name])
+}
+
+model Warehouse {
+  id        String   @id @default(uuid())
+  code      String   @unique
+  name      String   @unique
+  address   String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  locations         WarehouseLocation[]
+  stockBalances     StockBalance[]
+  stockMovements    StockMovement[]
+  purchaseRequests  PurchaseRequest[]
+  purchaseOrders    PurchaseOrder[]
+  goodsReceipts     GoodsReceipt[]
+  materialIssues    MaterialIssue[]
+  materialReturns   MaterialReturn[]
+  stockAdjustments  StockAdjustment[]
+  outgoingTransfers StockTransfer[]     @relation("TransferSource")
+  incomingTransfers StockTransfer[]     @relation("TransferDestination")
+}
+
+model WarehouseLocation {
+  id          String  @id @default(uuid())
+  warehouseId String
+  code        String
+  zone        String?
+  description String?
+
+  warehouse      Warehouse       @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  stockBalances  StockBalance[]
+  stockMovements StockMovement[]
+
+  @@unique([warehouseId, code])
+}
+
+model StockBalance {
+  id                String   @id @default(uuid())
+  productId         String
+  warehouseId       String
+  defaultLocationId String?
+  quantityOnHand    Int      @default(0)
+  updatedAt         DateTime @updatedAt
+
+  product         Product            @relation(fields: [productId], references: [id], onDelete: Restrict)
+  warehouse       Warehouse          @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  defaultLocation WarehouseLocation? @relation(fields: [defaultLocationId], references: [id], onDelete: SetNull)
+
+  @@unique([productId, warehouseId])
+  @@index([warehouseId, quantityOnHand])
+}
+
+model StockMovement {
+  id               String            @id @default(uuid())
+  movementNumber   String            @unique
+  productId        String
+  warehouseId      String
+  locationId       String?
+  type             StockMovementType
+  quantityDelta    Int
+  auditQty         Int?
+  previousStock    Int
+  resultingStock   Int
+  unitCost         Decimal           @db.Decimal(12, 4)
+  referenceDocType ReferenceDocType
+  referenceDocId   String
+  referenceCode    String
+  reason           String
+  batchNumber      String?
+  expiryDate       DateTime?
+  performedById    String
+  approvedById     String?
+  createdAt        DateTime          @default(now())
+
+  product     Product            @relation(fields: [productId], references: [id], onDelete: Restrict)
+  warehouse   Warehouse          @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  location    WarehouseLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  performedBy User               @relation("MovementPerformer", fields: [performedById], references: [id], onDelete: Restrict)
+  approvedBy  User?              @relation("MovementApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@index([productId, warehouseId, createdAt(sort: Desc)])
+  @@index([referenceDocType, referenceDocId])
+  @@index([createdAt(sort: Desc)])
+}
+
+model PurchaseRequest {
+  id              String                @id @default(uuid())
+  prNumber        String                @unique
+  warehouseId     String
+  idempotencyKey  String?               @unique
+  status          PurchaseRequestStatus @default(PENDING_APPROVAL)
+  notes           String?
+  requestedById   String
+  approvedById    String?
+  approvedAt      DateTime?
+  rejectionReason String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  warehouse     Warehouse             @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  requestedBy   User                  @relation("PRRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  approvedBy    User?                 @relation("PRApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  items         PurchaseRequestItem[]
+  purchaseOrder PurchaseOrder?
+
+  @@index([status, createdAt(sort: Desc)])
+}
+
+model PurchaseRequestItem {
+  id                String  @id @default(uuid())
+  prId              String
+  productId         String
+  requestedQty      Int
+  estimatedUnitCost Decimal @db.Decimal(12, 2)
+
+  pr      PurchaseRequest @relation(fields: [prId], references: [id], onDelete: Cascade)
+  product Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([prId, productId])
+}
+
+model PurchaseOrder {
+  id                   String              @id @default(uuid())
+  poNumber             String              @unique
+  prId                 String?             @unique
+  supplierId           String
+  warehouseId          String
+  idempotencyKey       String?             @unique
+  status               PurchaseOrderStatus @default(PENDING_APPROVAL)
+  expectedDeliveryDate DateTime?
+  totalAmount          Decimal             @db.Decimal(14, 2)
+  createdById          String
+  approvedById         String?
+  approvedAt           DateTime?
+  rejectionReason      String?
+  notes                String?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+
+  pr            PurchaseRequest?    @relation(fields: [prId], references: [id], onDelete: SetNull)
+  supplier      Supplier            @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  warehouse     Warehouse           @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  createdBy     User                @relation("POCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy    User?               @relation("POApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  items         PurchaseOrderItem[]
+  goodsReceipts GoodsReceipt[]
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([supplierId])
+}
+
+model PurchaseOrderItem {
+  id                  String  @id @default(uuid())
+  poId                String
+  productId           String
+  orderedQty          Int
+  receivedAcceptedQty Int     @default(0)
+  unitCost            Decimal @db.Decimal(12, 2)
+
+  po       PurchaseOrder      @relation(fields: [poId], references: [id], onDelete: Cascade)
+  product  Product            @relation(fields: [productId], references: [id], onDelete: Restrict)
+  grnItems GoodsReceiptItem[]
+
+  @@unique([poId, productId])
+}
+
+model GoodsReceipt {
+  id             String             @id @default(uuid())
+  grnNumber      String             @unique
+  poId           String
+  warehouseId    String
+  idempotencyKey String             @unique
+  status         GoodsReceiptStatus @default(CONFIRMED)
+  receivedById   String
+  verifiedById   String?
+  receivedAt     DateTime           @default(now())
+  verifiedAt     DateTime?
+  notes          String?
+
+  po         PurchaseOrder      @relation(fields: [poId], references: [id], onDelete: Restrict)
+  warehouse  Warehouse          @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  receivedBy User               @relation("GRNReceiver", fields: [receivedById], references: [id], onDelete: Restrict)
+  verifiedBy User?              @relation("GRNVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+  items      GoodsReceiptItem[]
+
+  @@index([poId, receivedAt(sort: Desc)])
+  @@index([status])
+}
+
+model GoodsReceiptItem {
+  id                 String            @id @default(uuid())
+  grnId              String
+  poItemId           String
+  productId          String
+  orderedQtySnapshot Int
+  receivedQty        Int
+  acceptedQty        Int
+  damagedQty         Int               @default(0)
+  rejectedQty        Int               @default(0)
+  excessQty          Int               @default(0)
+  discrepancyStatus  DiscrepancyStatus @default(NONE)
+  excessDecision     ExcessDecision    @default(NONE)
+  defectDecision     DefectDecision    @default(NONE)
+  discrepancyNotes   String?
+  batchNumber        String?
+  expiryDate         DateTime?
+
+  grn     GoodsReceipt      @relation(fields: [grnId], references: [id], onDelete: Cascade)
+  poItem  PurchaseOrderItem @relation(fields: [poItemId], references: [id], onDelete: Restrict)
+  product Product           @relation(fields: [productId], references: [id], onDelete: Restrict)
+}
+
+model MaterialIssue {
+  id                  String              @id @default(uuid())
+  issueNumber         String              @unique
+  warehouseId         String
+  recipientDepartment String
+  recipientName       String?
+  idempotencyKey      String              @unique
+  status              MaterialIssueStatus @default(COMPLETED)
+  requiresApproval    Boolean             @default(false)
+  totalQty            Int                 @default(0)
+  totalEstimatedValue Decimal             @default(0) @db.Decimal(14, 2)
+  issuedById          String
+  approvedById        String?
+  approvedAt          DateTime?
+  rejectionReason     String?
+  notes               String?
+  issuedAt            DateTime            @default(now())
+
+  warehouse  Warehouse           @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  issuedBy   User                @relation("IssueCreator", fields: [issuedById], references: [id], onDelete: Restrict)
+  approvedBy User?               @relation("IssueApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  items      MaterialIssueItem[]
+  returns    MaterialReturn[]
+
+  @@index([warehouseId, issuedAt(sort: Desc)])
+  @@index([status, issuedAt(sort: Desc)])
+}
+
+model MaterialIssueItem {
+  id          String  @id @default(uuid())
+  issueId     String
+  productId   String
+  issuedQty   Int
+  returnedQty Int     @default(0)
+  unitCost    Decimal @db.Decimal(12, 4)
+
+  issue       MaterialIssue        @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  product     Product              @relation(fields: [productId], references: [id], onDelete: Restrict)
+  returnItems MaterialReturnItem[]
+}
+
+model MaterialReturn {
+  id             String   @id @default(uuid())
+  returnNumber   String   @unique
+  issueId        String
+  warehouseId    String
+  idempotencyKey String   @unique
+  reason         String
+  returnedById   String
+  returnedAt     DateTime @default(now())
+
+  issue      MaterialIssue        @relation(fields: [issueId], references: [id], onDelete: Restrict)
+  warehouse  Warehouse            @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  returnedBy User                 @relation(fields: [returnedById], references: [id], onDelete: Restrict)
+  items      MaterialReturnItem[]
+}
+
+model MaterialReturnItem {
+  id          String @id @default(uuid())
+  returnId    String
+  issueItemId String
+  productId   String
+  returnQty   Int
+
+  materialReturn MaterialReturn    @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  issueItem      MaterialIssueItem @relation(fields: [issueItemId], references: [id], onDelete: Restrict)
+  product        Product           @relation(fields: [productId], references: [id], onDelete: Restrict)
+}
+
+model StockAdjustment {
+  id                    String         @id @default(uuid())
+  adjNumber             String         @unique
+  warehouseId           String
+  productId             String
+  type                  AdjustmentType
+  quantity              Int
+  estimatedValue        Decimal        @db.Decimal(12, 2)
+  requiresAdminApproval Boolean        @default(false)
+  idempotencyKey        String         @unique
+  reason                String
+  status                ApprovalStatus @default(PENDING)
+  requestedById         String
+  approvedById          String?
+  rejectionReason       String?
+  createdAt             DateTime       @default(now())
+  resolvedAt            DateTime?
+
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Restrict)
+  requestedBy User      @relation("AdjRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  approvedBy  User?     @relation("AdjApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt(sort: Desc)])
+}
+
+model StockTransfer {
+  id                     String         @id @default(uuid())
+  transferNumber         String         @unique
+  sourceWarehouseId      String
+  destinationWarehouseId String
+  idempotencyKey         String?        @unique
+  dispatchIdempotencyKey String?        @unique
+  receiveIdempotencyKey  String?        @unique
+  status                 TransferStatus @default(REQUESTED)
+  rejectionReason        String?
+  notes                  String?
+  requestedById          String
+  approvedById           String?
+  dispatchedById         String?
+  receivedById           String?
+  requestedAt            DateTime       @default(now())
+  approvedAt             DateTime?
+  dispatchedAt           DateTime?
+  receivedAt             DateTime?
+
+  sourceWarehouse      Warehouse           @relation("TransferSource", fields: [sourceWarehouseId], references: [id], onDelete: Restrict)
+  destinationWarehouse Warehouse           @relation("TransferDestination", fields: [destinationWarehouseId], references: [id], onDelete: Restrict)
+  requestedBy          User                @relation("TransferRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  approvedBy           User?               @relation("TransferApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  dispatchedBy         User?               @relation("TransferDispatcher", fields: [dispatchedById], references: [id], onDelete: SetNull)
+  receivedBy           User?               @relation("TransferReceiver", fields: [receivedById], references: [id], onDelete: SetNull)
+  items                StockTransferItem[]
+
+  @@index([status, requestedAt(sort: Desc)])
+}
+
+model StockTransferItem {
+  id                String  @id @default(uuid())
+  transferId        String
+  productId         String
+  requestedQty      Int
+  dispatchedQty     Int     @default(0)
+  receivedQty       Int     @default(0)
+  transitLossQty    Int     @default(0)
+  discrepancyReason String?
+
+  transfer StockTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  product  Product       @relation(fields: [productId], references: [id], onDelete: Restrict)
+}
+
+model SavedSearchPreset {
+  id          String   @id @default(uuid())
+  userId      String
+  name        String
+  filtersJson Json
+  sortBy      String
+  sortOrder   String
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+model BenchmarkCatalog1k {
+  id                  Int      @id @default(autoincrement())
+  skuIndexed          String   @unique
+  skuPlain            String
+  barcodeIndexed      String   @unique
+  barcodePlain        String
+  nameIndexed         String
+  namePlain           String
+  categoryCodeIndexed String
+  categoryCodePlain   String
+  costPriceIndexed    Decimal  @db.Decimal(12, 2)
+  costPricePlain      Decimal  @db.Decimal(12, 2)
+  stockQty            Int
+  status              String
+  createdAt           DateTime @default(now())
+
+  @@index([categoryCodeIndexed])
+  @@index([costPriceIndexed])
+  @@index([nameIndexed])
+  @@map("benchmark_catalog_1k")
+}
+
+model BenchmarkCatalog10k {
+  id                  Int      @id @default(autoincrement())
+  skuIndexed          String   @unique
+  skuPlain            String
+  barcodeIndexed      String   @unique
+  barcodePlain        String
+  nameIndexed         String
+  namePlain           String
+  categoryCodeIndexed String
+  categoryCodePlain   String
+  costPriceIndexed    Decimal  @db.Decimal(12, 2)
+  costPricePlain      Decimal  @db.Decimal(12, 2)
+  stockQty            Int
+  status              String
+  createdAt           DateTime @default(now())
+
+  @@index([categoryCodeIndexed])
+  @@index([costPriceIndexed])
+  @@index([nameIndexed])
+  @@map("benchmark_catalog_10k")
+}
+
+model BenchmarkCatalog25k {
+  id                  Int      @id @default(autoincrement())
+  skuIndexed          String   @unique
+  skuPlain            String
+  barcodeIndexed      String   @unique
+  barcodePlain        String
+  nameIndexed         String
+  namePlain           String
+  categoryCodeIndexed String
+  categoryCodePlain   String
+  costPriceIndexed    Decimal  @db.Decimal(12, 2)
+  costPricePlain      Decimal  @db.Decimal(12, 2)
+  stockQty            Int
+  status              String
+  createdAt           DateTime @default(now())
+
+  @@index([categoryCodeIndexed])
+  @@index([costPriceIndexed])
+  @@index([nameIndexed])
+  @@map("benchmark_catalog_25k")
+}
+
+model PerformanceBenchmark {
+  id            String                @id @default(uuid())
+  datasetSize   Int
+  searchMethod  BenchmarkSearchMethod
+  filterProfile String
+  queryText     String
+  iterations    Int
+  isWarmRun     Boolean
+  resultCount   Int
+  minDbMs       Float
+  avgDbMs       Float
+  medianDbMs    Float
+  maxDbMs       Float
+  avgApiMs      Float
+  avgClientMs   Float
+  executedById  String
+  createdAt     DateTime              @default(now())
+
+  executedBy User @relation(fields: [executedById], references: [id], onDelete: Restrict)
+
+  @@index([datasetSize, searchMethod, createdAt(sort: Desc)])
+}
+
+model FmeaItem {
+  id               String   @id @default(uuid())
+  processStep      String
+  failureMode      String
+  potentialEffect  String
+  potentialCause   String
+  severity         Int
+  occurrence       Int
+  detection        Int
+  rpn              Int
+  pokaYokeControl  String
+  mitigationAction String
+  ownerRole        String
+  updatedAt        DateTime @updatedAt
+
+  defects DefectLog[]
+}
+
+model DefectLog {
+  id                String            @id @default(uuid())
+  defectCode        String            @unique
+  module            String
+  title             String
+  description       String
+  rootCauseCategory RootCauseCategory
+  severity          DefectSeverity
+  status            DefectStatus      @default(OPEN)
+  fmeaItemId        String?
+  reportedById      String
+  createdAt         DateTime          @default(now())
+  resolvedAt        DateTime?
+
+  fmeaItem    FmeaItem?    @relation(fields: [fmeaItemId], references: [id], onDelete: SetNull)
+  reportedBy  User         @relation(fields: [reportedById], references: [id], onDelete: Restrict)
+  pdcaActions PdcaAction[]
+
+  @@index([module, status])
+  @@index([rootCauseCategory])
+}
+
+model PdcaAction {
+  id             String    @id @default(uuid())
+  cycleName      String
+  planText       String
+  doText         String
+  checkText      String
+  actText        String
+  baselineMetric String
+  targetMetric   String
+  measuredMetric String
+  status         PdcaStage @default(PLAN)
+  defectLogId    String?
+  ownerId        String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  defectLog DefectLog? @relation(fields: [defectLogId], references: [id], onDelete: SetNull)
+  owner     User       @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+}
