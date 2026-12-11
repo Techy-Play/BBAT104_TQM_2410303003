@@ -65,9 +65,21 @@ export function DashboardPageSkeleton({
       data-route-skeleton="true"
       className="mx-auto max-w-7xl space-y-5"
     >
-      <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-5">
-        <Skeleton className="h-5 w-64" />
-        <Skeleton className="mt-2 h-3.5 w-96 max-w-full" />
+      <div className="flex items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--card)] p-5">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-cyan-500/30 bg-[#090909]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/stockflow-mark.png"
+            alt=""
+            width={36}
+            height={36}
+            className="h-9 w-9 object-cover motion-safe:animate-pulse motion-reduce:animate-none"
+          />
+        </div>
+        <div className="min-w-0 flex-1">
+          <Skeleton className="h-5 w-64 max-w-full" />
+          <Skeleton className="mt-2 h-3.5 w-96 max-w-full" />
+        </div>
       </div>
 
       {variant === "cards" && (

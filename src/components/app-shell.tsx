@@ -3,7 +3,6 @@
 import type { Role } from "@prisma/client";
 import {
   ArrowLeftRight,
-  Boxes,
   Building2,
   FileBarChart2,
   Gauge,
@@ -203,8 +202,15 @@ function AppSidebarInner({
           onClick={() => setOpenMobile(false)}
           className="flex items-center gap-2.5 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sidebar-ring)] rounded-md"
         >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)]">
-            <Boxes className="h-4 w-4" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-cyan-500/35 bg-[#090909]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/brand/stockflow-mark.png"
+              alt="StockFlow"
+              width={32}
+              height={32}
+              className="h-8 w-8 object-cover"
+            />
           </div>
           {!isCollapsed && (
             <div className="min-w-0">
