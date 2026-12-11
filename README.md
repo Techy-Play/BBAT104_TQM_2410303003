@@ -66,33 +66,39 @@ TQM/Project/
    npm install
    ```
 2. **Configure `.env`** (copy from [`.env.example`](.env.example); never commit `.env`):
-   - `DATABASE_URL`: Neon pooled (`-pooler`) PostgreSQL connection string (`?sslmode=require`).
+   - `DATABASE_URL`: Neon pooled (`-pooler`) PostgreSQL connection string (`?sslmode=require`). *(Use separate Neon branches for Preview vs. Production.)*
    - `DIRECT_URL`: Neon direct PostgreSQL connection string for Prisma CLI migrations.
-   - `AUTH_SECRET`: Secure random secret (`openssl rand -base64 32`).
+   - `AUTH_SECRET`: Secure random secret (`openssl rand -base64 32`; unique per environment).
    - `AUTH_URL` / `NEXTAUTH_URL`: **Leave unset** locally and on Vercel. `src/lib/auth.config.ts` sets `trustHost: true`, so Auth.js automatically infers the active local port (`:3000`, `:3015`, etc.) or Vercel HTTPS host. Setting `AUTH_URL="http://localhost:3000"` breaks redirects on other ports or deployed URLs.
-3. **Apply migrations and seed baseline data**:
+   - `ENABLE_DEMO_PANEL`: Optional (`"false"` by default). Set to `"true"` **only** on local dev / Vercel Preview for academic viva demos; hard-disabled when `VERCEL_ENV === "production"`.
+   - `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`: Optional Upstash Redis REST credentials for global cross-instance rate limiting on login, report exports, and benchmarks (gracefully falls back to in-memory sliding-window limiting when unset).
+3. **Node.js Runtime Compatibility**:
+   - Target **Node.js `22.x` LTS** locally, in GitHub Actions (`.github/workflows/ci.yml`), and in Vercel Project Settings → Build and Deployment (matching `@types/node` `^22.14.0`).
+4. **Apply migrations and seed baseline data**:
    ```bash
    npx prisma generate
    npx prisma migrate deploy
    npm run prisma:seed
    npm run prisma:seed:benchmarks
    ```
-4. **Run quality checks and tests**:
+5. **Run quality checks and tests**:
    ```bash
    npm run typecheck
    npm run lint
-   npm run test:unit         # 4 unit suites (no DB required)
-   npm run test:integration  # 6 PostgreSQL integration suites (requires seeded DB)
-   npm run test              # Full suite (10 files, 45 tests)
+   npm run test:unit         # 6 unit suites (28 tests, no DB required)
+   npm run test:integration  # 6 PostgreSQL integration suites (30 tests, requires seeded DB)
+   npm run test              # Full suite (12 files, 58 tests)
    npm run build
    npm run dev
    ```
+
+> **Idempotency Retry Behavior (`HTTP 409 Conflict`):** Mutating endpoints (`POST /api/inventory/issues`, `returns`, `adjustments`, `purchases/*`, `receiving/grn`, `warehouses/transfers/*`) enforce `@unique idempotencyKey` and return **`HTTP 409 Conflict`** (`DuplicateIdempotencyError`) on duplicate key submissions rather than replaying a `200`/`201` response, guaranteeing zero duplicate stock deductions or ledger movements.
 
 ---
 
 ## Academic Demo Roles (`/login`)
 
-StockFlow provisions four independent PostgreSQL-backed user roles. For live academic evaluation, safe demonstration-only credentials are displayed on `/login` with one-click quick-fill buttons (never exposed in documentation reports or used in production):
+StockFlow provisions four independent PostgreSQL-backed user roles. When `ENABLE_DEMO_PANEL="true"` is explicitly enabled on local or Preview environments (never in Production), safe demonstration-only credentials appear on `/login` with one-click quick-fill buttons:
 
 | Role | Account Email | Primary Operational Responsibilities |
 | :--- | :--- | :--- |
@@ -110,9 +116,10 @@ StockFlow provisions four independent PostgreSQL-backed user roles. For live aca
 
 ---
 
-## Documentation Index (`README.md` + `14` files in `docs/`)
+## Documentation Index (`README.md`, `SECURITY.md` + `14` files in `docs/`)
 
 1. [README.md](README.md) — Project overview, setup, deployment, and documentation map
+2. [SECURITY.md](SECURITY.md) — Security architecture, demo gating, headers, rate limiting, and vulnerability policy
 2. [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md) — Academic context, Q13 scope, and evaluation summary
 3. [docs/SRS.md](docs/SRS.md) — Formal Software Requirements Specification & RBAC matrix
 4. [docs/REQUIREMENTS_REGISTER.md](docs/REQUIREMENTS_REGISTER.md) — Traceable functional and non-functional requirements register
