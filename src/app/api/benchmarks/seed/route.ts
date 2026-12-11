@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { PERMISSIONS } from "@/lib/rbac";
 import { handleApiError, jsonError, seedBenchmarkSchema } from "@/lib/validations";
 import { seedBenchmarkDataset } from "@/server/benchmarks";
@@ -13,9 +13,16 @@ export async function POST(request: Request) {
       resource: "POST /api/benchmarks/seed",
     });
 
-    const limit = checkRateLimit(`bench-seed:${actor.id}`, 6, 60 * 1000);
-    if (!limit.allowed) {
-      return jsonError("Rate limit exceeded for benchmark seeding.", 429);
+    const clientIp = getClientIp(request.headers);
+    const [userLimit, ipLimit] = await Promise.all([
+      checkDistributedRateLimit(`bench-seed:user:${actor.id}`, 6, 60 * 1000),
+      checkDistributedRateLimit(`bench-seed:ip:${clientIp}`, 12, 60 * 1000),
+    ]);
+    if (!userLimit.allowed || !ipLimit.allowed) {
+      const retryAfter = Math.max(userLimit.retryAfterSeconds, ipLimit.retryAfterSeconds, 1);
+      const res = jsonError("Rate limit exceeded for benchmark seeding.", 429);
+      res.headers.set("Retry-After", String(retryAfter));
+      return res;
     }
 
     const body = await request.json();

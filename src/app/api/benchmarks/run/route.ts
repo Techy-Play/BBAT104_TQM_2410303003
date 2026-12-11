@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { PERMISSIONS } from "@/lib/rbac";
 import { handleApiError, jsonError, runBenchmarkSchema } from "@/lib/validations";
 import { executeIsolatedBenchmark } from "@/server/benchmarks";
@@ -12,9 +12,16 @@ export async function POST(request: Request) {
       resource: "POST /api/benchmarks/run",
     });
 
-    const limit = checkRateLimit(`bench-run:${actor.id}`, 15, 60 * 1000);
-    if (!limit.allowed) {
-      return jsonError("Benchmark rate limit reached. Wait a few seconds and retry.", 429);
+    const clientIp = getClientIp(request.headers);
+    const [userLimit, ipLimit] = await Promise.all([
+      checkDistributedRateLimit(`bench-run:user:${actor.id}`, 15, 60 * 1000),
+      checkDistributedRateLimit(`bench-run:ip:${clientIp}`, 30, 60 * 1000),
+    ]);
+    if (!userLimit.allowed || !ipLimit.allowed) {
+      const retryAfter = Math.max(userLimit.retryAfterSeconds, ipLimit.retryAfterSeconds, 1);
+      const res = jsonError("Benchmark rate limit reached. Wait a few seconds and retry.", 429);
+      res.headers.set("Retry-After", String(retryAfter));
+      return res;
     }
 
     const body = await request.json();

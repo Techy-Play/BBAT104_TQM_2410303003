@@ -42,3 +42,16 @@ export const DEMO_ACCOUNTS: readonly DemoAccountSpec[] = [
     purpose: "Physical GRN receiving, material issues, returns & transfers",
   },
 ];
+
+/**
+ * Exposes the `/login` demo credentials panel ONLY when explicitly enabled
+ * (`ENABLE_DEMO_PANEL="true"`) and never in Vercel Production (`VERCEL_ENV === "production"`).
+ */
+export function isDemoPanelEnabled(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (env.VERCEL_ENV === "production") {
+    return false;
+  }
+  return env.ENABLE_DEMO_PANEL?.trim().toLowerCase() === "true";
+}
