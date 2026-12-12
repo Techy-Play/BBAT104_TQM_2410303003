@@ -20,7 +20,7 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAppUi } from "@/components/providers";
 import {
   ConnectivityBadge,
@@ -347,14 +347,6 @@ export function AppShell({ user, children }: AppShellProps) {
   const router = useRouter();
   const { theme, toggleTheme } = useAppUi();
   const [signingOut, setSigningOut] = useState(false);
-
-  useEffect(() => {
-    // Sync theme on mount if already persisted
-    const saved = window.localStorage.getItem("stockflow-theme");
-    if (saved === "dark") {
-      document.documentElement.classList.add("dark");
-    }
-  }, []);
 
   async function handleSignOut() {
     setSigningOut(true);

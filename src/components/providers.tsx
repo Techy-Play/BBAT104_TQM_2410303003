@@ -37,11 +37,35 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   useEffect(() => {
+    const applyTheme = (next: Theme) => {
+      setTheme(next);
+      document.documentElement.classList.toggle("dark", next === "dark");
+      document.documentElement.style.colorScheme = next;
+    };
+
+    const mediaQuery =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-color-scheme: dark)")
+        : null;
+
     const saved = window.localStorage.getItem("stockflow-theme") as Theme | null;
     if (saved === "dark" || saved === "light") {
-      setTheme(saved);
-      document.documentElement.classList.toggle("dark", saved === "dark");
+      applyTheme(saved);
+    } else {
+      applyTheme(mediaQuery?.matches ? "dark" : "light");
     }
+
+    const handleSystemThemeChange = (event: MediaQueryListEvent) => {
+      const explicitSaved = window.localStorage.getItem("stockflow-theme");
+      if (explicitSaved !== "dark" && explicitSaved !== "light") {
+        applyTheme(event.matches ? "dark" : "light");
+      }
+    };
+
+    mediaQuery?.addEventListener?.("change", handleSystemThemeChange);
+    return () => {
+      mediaQuery?.removeEventListener?.("change", handleSystemThemeChange);
+    };
   }, []);
 
   const toggleTheme = useCallback(() => {
@@ -49,6 +73,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       const next: Theme = prev === "light" ? "dark" : "light";
       window.localStorage.setItem("stockflow-theme", next);
       document.documentElement.classList.toggle("dark", next === "dark");
+      document.documentElement.style.colorScheme = next;
       return next;
     });
   }, []);

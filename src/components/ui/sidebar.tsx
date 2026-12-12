@@ -197,7 +197,7 @@ export function SidebarContent({
     <nav
       aria-label="Primary Navigation"
       className={cn(
-        "flex-1 space-y-3 overflow-y-auto overflow-x-hidden px-2 py-3",
+        "flex-1 space-y-3 overflow-y-auto overflow-x-hidden bg-[var(--sidebar)] px-2 py-3 [color-scheme:light] dark:[color-scheme:dark]",
         className,
       )}
       {...props}

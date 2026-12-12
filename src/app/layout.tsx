@@ -32,8 +32,11 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#090909",
-  colorScheme: "dark light",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fafafa" },
+    { media: "(prefers-color-scheme: dark)", color: "#090909" },
+  ],
+  colorScheme: "light dark",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -49,7 +52,7 @@ export default function RootLayout({
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{window.__stockflowDeferredPrompt=null;window.__stockflowAppInstalled=false;window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__stockflowDeferredPrompt=e;window.dispatchEvent(new CustomEvent("stockflow:beforeinstallprompt"));});window.addEventListener("appinstalled",function(){window.__stockflowDeferredPrompt=null;window.__stockflowAppInstalled=true;window.dispatchEvent(new CustomEvent("stockflow:appinstalled"));});}catch(e){}})();`,
+            __html: `(function(){try{var s=window.localStorage.getItem("stockflow-theme");var d=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches;var t=(s==="dark"||s==="light")?s:(d?"dark":"light");document.documentElement.classList.toggle("dark",t==="dark");document.documentElement.style.colorScheme=t;}catch(e){}try{window.__stockflowDeferredPrompt=null;window.__stockflowAppInstalled=false;window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__stockflowDeferredPrompt=e;window.dispatchEvent(new CustomEvent("stockflow:beforeinstallprompt"));});window.addEventListener("appinstalled",function(){window.__stockflowDeferredPrompt=null;window.__stockflowAppInstalled=true;window.dispatchEvent(new CustomEvent("stockflow:appinstalled"));});}catch(e){}})();`,
           }}
         />
       </head>

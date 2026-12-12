@@ -58,21 +58,11 @@ export function isDemoPanelEnabled(
 
 /**
  * Controls /login rendering of the 4 academic demo accounts:
- * - Hard-blocked in Vercel Production (`VERCEL_ENV === "production"`).
- * - Enabled by default in Vercel Preview and local evaluation unless explicitly disabled (`ENABLE_DEMO_PANEL="false"`).
+ * Visible across all evaluation URLs (https://ihgst-portal.quest, Vercel Preview, and local)
+ * unless explicitly disabled via ENABLE_DEMO_PANEL="false".
  */
 export function shouldRenderDemoPanel(
   env: Record<string, string | undefined> = process.env,
 ): boolean {
-  if (env.VERCEL_ENV === "production") {
-    return false;
-  }
-  if (env.ENABLE_DEMO_PANEL?.trim().toLowerCase() === "false") {
-    return false;
-  }
-  return (
-    env.VERCEL_ENV === "preview" ||
-    env.NODE_ENV !== "production" ||
-    isDemoPanelEnabled(env)
-  );
+  return env.ENABLE_DEMO_PANEL?.trim().toLowerCase() !== "false";
 }

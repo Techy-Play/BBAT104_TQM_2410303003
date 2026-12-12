@@ -185,24 +185,37 @@ describe("Milestone 8 — StockFlow PWA Branding, Manifest, Service Worker & Ins
     }
   });
 
-  it("shows all four demo roles on Preview and hides them strictly in Production", () => {
+  it("shows all four demo roles across ihgst-portal.quest/Production, Preview, and local unless disabled", () => {
     expect(shouldRenderDemoPanel({ NODE_ENV: "production", VERCEL_ENV: "production" })).toBe(
-      false,
+      true,
     );
+    expect(shouldRenderDemoPanel({ NODE_ENV: "production", VERCEL_ENV: "preview" })).toBe(true);
+    expect(shouldRenderDemoPanel({ NODE_ENV: "development" })).toBe(true);
     expect(
       shouldRenderDemoPanel({
         NODE_ENV: "production",
         VERCEL_ENV: "production",
-        ENABLE_DEMO_PANEL: "true",
+        ENABLE_DEMO_PANEL: "false",
       }),
     ).toBe(false);
-    expect(shouldRenderDemoPanel({ NODE_ENV: "production", VERCEL_ENV: "preview" })).toBe(true);
-    expect(shouldRenderDemoPanel({ NODE_ENV: "development" })).toBe(true);
     expect(DEMO_ACCOUNTS.map((a) => a.role)).toEqual([
       "ADMIN",
       "INVENTORY_MANAGER",
       "PURCHASE_MANAGER",
       "STOREKEEPER",
     ]);
+  });
+
+  it("configures system theme default and explicit light/dark scrollbar CSS variables", () => {
+    const css = fs.readFileSync(path.join(ROOT_DIR, "src/app/globals.css"), "utf8");
+    expect(css).toContain("color-scheme: light;");
+    expect(css).toContain("--scrollbar-thumb: #d4d4d8;");
+    expect(css).toContain("color-scheme: dark;");
+    expect(css).toContain("--scrollbar-thumb: #2e2e2e;");
+    expect(css).toContain("scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);");
+
+    const layoutSrc = fs.readFileSync(path.join(ROOT_DIR, "src/app/layout.tsx"), "utf8");
+    expect(layoutSrc).toContain('colorScheme: "light dark"');
+    expect(layoutSrc).toContain("prefers-color-scheme: dark");
   });
 });
