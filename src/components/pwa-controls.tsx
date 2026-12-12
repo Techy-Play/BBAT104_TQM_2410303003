@@ -1,11 +1,11 @@
 "use client";
 
-import { CheckCircle2, Download, HelpCircle, RefreshCw, Smartphone, WifiOff, X } from "lucide-react";
+import { CheckCircle2, Download, RefreshCw, Smartphone, WifiOff, X } from "lucide-react";
 import { usePwaOptional } from "@/components/pwa-provider";
 import { Button } from "@/components/ui/button";
 
 interface InstallPwaButtonProps {
-  variant?: "sidebar" | "sidebar-icon" | "login";
+  variant?: "header" | "sidebar" | "sidebar-icon" | "login";
 }
 
 export function InstallPwaButton({ variant = "sidebar" }: InstallPwaButtonProps) {
@@ -32,87 +32,73 @@ export function InstallPwaButton({ variant = "sidebar" }: InstallPwaButtonProps)
     return null;
   }
 
-  if (canInstall) {
-    if (variant === "sidebar-icon") {
-      return (
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          aria-label="Install StockFlow"
-          title="Install StockFlow"
-          onClick={() => void promptInstall()}
-          className="h-8 w-8 border-cyan-500/40 bg-[#0D0D0D] text-cyan-400 hover:bg-[#1B1B1B] hover:text-cyan-300"
-        >
-          <Download className="h-3.5 w-3.5" />
-        </Button>
-      );
+  const handleInstallAction = () => {
+    if (canInstall) {
+      void promptInstall();
+      return;
     }
+    setShowInstallHelp(true);
+  };
 
+  const isIosFallback = !canInstall && platformInfo.showIosGuide;
+  const Icon = isIosFallback ? Smartphone : Download;
+  const actionAriaLabel = canInstall
+    ? "Install StockFlow App"
+    : "Install App (view browser installation instructions)";
+
+  if (variant === "sidebar-icon") {
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="icon"
+        aria-label={actionAriaLabel}
+        title="Install App"
+        onClick={handleInstallAction}
+        className="h-8 w-8 border-cyan-500/40 bg-[#0D0D0D] text-cyan-400 hover:bg-[#1B1B1B] hover:text-cyan-300"
+      >
+        <Icon className="h-3.5 w-3.5" />
+      </Button>
+    );
+  }
+
+  if (variant === "header") {
     return (
       <Button
         type="button"
         variant="outline"
         size="sm"
-        aria-label="Install StockFlow"
-        onClick={() => void promptInstall()}
-        className="w-full border-cyan-500/40 bg-cyan-500/10 text-xs font-medium text-cyan-700 hover:bg-cyan-500/20 dark:text-cyan-300"
+        aria-label={actionAriaLabel}
+        onClick={handleInstallAction}
+        className={
+          canInstall
+            ? "h-8 border-cyan-500/45 bg-cyan-500/15 px-2.5 text-xs font-medium text-cyan-700 hover:bg-cyan-500/25 dark:text-cyan-300"
+            : "h-8 border-[var(--border)] bg-[var(--secondary)] px-2.5 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--accent)]"
+        }
       >
-        <Download className="h-3.5 w-3.5" />
-        <span>Install StockFlow</span>
+        <Icon className="h-3.5 w-3.5 text-cyan-500" />
+        <span>Install App</span>
       </Button>
     );
   }
 
-  if (platformInfo.showIosGuide) {
-    if (variant === "sidebar-icon") {
-      return (
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          aria-label="Install StockFlow on iOS"
-          title="Install on iPhone / iPad"
-          onClick={() => setShowInstallHelp(true)}
-          className="h-8 w-8 border-[var(--border)] bg-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-        >
-          <Smartphone className="h-3.5 w-3.5" />
-        </Button>
-      );
-    }
-
-    return (
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        aria-label="How to install StockFlow on iOS"
-        onClick={() => setShowInstallHelp(true)}
-        className="w-full border-[var(--border)] bg-[var(--secondary)] text-xs font-medium text-[var(--foreground)] hover:bg-[var(--accent)]"
-      >
-        <Smartphone className="h-3.5 w-3.5 text-cyan-500" />
-        <span>Install on iPhone / iPad</span>
-      </Button>
-    );
-  }
-
-  if (variant === "login") {
-    return (
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        aria-label="View browser installation guide"
-        onClick={() => setShowInstallHelp(true)}
-        className="w-full text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-      >
-        <HelpCircle className="h-3.5 w-3.5" />
-        <span>App Install Instructions</span>
-      </Button>
-    );
-  }
-
-  return null;
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      aria-label={actionAriaLabel}
+      onClick={handleInstallAction}
+      className={
+        canInstall
+          ? "w-full border-cyan-500/45 bg-cyan-500/15 text-xs font-medium text-cyan-700 hover:bg-cyan-500/25 dark:text-cyan-300"
+          : "w-full border-[var(--border)] bg-[var(--secondary)] text-xs font-medium text-[var(--foreground)] hover:bg-[var(--accent)]"
+      }
+    >
+      <Icon className="h-3.5 w-3.5 text-cyan-500" />
+      <span>Install App</span>
+    </Button>
+  );
 }
 
 export function ConnectivityBadge() {
@@ -243,7 +229,7 @@ export function PwaWorkspaceBanners() {
               className="h-7 px-3 text-xs"
             >
               <Download className="h-3 w-3" />
-              {canInstall ? "Install StockFlow" : "How to Install"}
+              Install App
             </Button>
             <button
               type="button"

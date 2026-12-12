@@ -46,6 +46,13 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{window.__stockflowDeferredPrompt=null;window.__stockflowAppInstalled=false;window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__stockflowDeferredPrompt=e;window.dispatchEvent(new CustomEvent("stockflow:beforeinstallprompt"));});window.addEventListener("appinstalled",function(){window.__stockflowDeferredPrompt=null;window.__stockflowAppInstalled=true;window.dispatchEvent(new CustomEvent("stockflow:appinstalled"));});}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body className="min-h-screen antialiased">
         <Providers>{children}</Providers>
       </body>
