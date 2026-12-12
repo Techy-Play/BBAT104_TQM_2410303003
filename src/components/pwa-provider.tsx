@@ -439,7 +439,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
                 <ul className="list-disc space-y-1.5 pl-5">
                   <li>
                     <strong>Chrome (Desktop):</strong> Click the <em>Install</em> icon on the right
-                    side of the address bar, or open Menu (&vellip;) &rarr;{" "}
+                    side of the address bar, or open Menu (&#8942;) &rarr;{" "}
                     <em>Cast, save, and share</em> &rarr; <em>Install StockFlow</em>.
                   </li>
                   <li>
