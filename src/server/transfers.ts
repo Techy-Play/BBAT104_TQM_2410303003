@@ -7,6 +7,8 @@ import {
   DuplicateIdempotencyError,
   generateDocumentNumber,
   InactiveEntityError,
+  runStockTransaction,
+  type StockTxOptions,
 } from "@/server/stock-engine";
 
 function isUniqueConstraintError(err: unknown, field: string): boolean {
@@ -82,10 +84,9 @@ export async function createStockTransferOp(
     }
   }
 
-  const transferNumber = generateDocumentNumber("TRF");
-
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await runStockTransaction(async (tx) => {
+      const transferNumber = generateDocumentNumber("TRF");
       const transfer = await tx.stockTransfer.create({
         data: {
           transferNumber,
@@ -154,7 +155,7 @@ export async function resolveStockTransferOp(
 
   assertNotSelfApproval(transfer.requestedById, actor.id);
 
-  return prisma.$transaction(async (tx) => {
+  return runStockTransaction(async (tx) => {
     const nextStatus = decision === "APPROVE" ? "APPROVED" : "REJECTED";
     const guard = await tx.stockTransfer.updateMany({
       where: { id: transferId, status: "REQUESTED" },
@@ -192,6 +193,7 @@ export async function dispatchStockTransferOp(
   actor: { id: string; role: Role },
   transferId: string,
   dispatchIdempotencyKey: string,
+  txOptions?: StockTxOptions,
 ) {
   const existingByKey = await prisma.stockTransfer.findUnique({
     where: { dispatchIdempotencyKey },
@@ -232,7 +234,7 @@ export async function dispatchStockTransferOp(
   }
 
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await runStockTransaction(async (tx) => {
       const guard = await tx.stockTransfer.updateMany({
         where: { id: transferId, status: "APPROVED" },
         data: {
@@ -284,7 +286,7 @@ export async function dispatchStockTransferOp(
         where: { id: preCheck.id },
         include: { items: true },
       });
-    });
+    }, txOptions);
   } catch (err) {
     if (isUniqueConstraintError(err, "dispatchIdempotencyKey")) {
       throw new DuplicateIdempotencyError(
@@ -376,7 +378,7 @@ export async function receiveStockTransferOp(
   const nextStatus = hasTransitLoss ? "RECEIVED_WITH_DISCREPANCY" : "RECEIVED";
 
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await runStockTransaction(async (tx) => {
       const guard = await tx.stockTransfer.updateMany({
         where: { id: transferId, status: "DISPATCHED" },
         data: {

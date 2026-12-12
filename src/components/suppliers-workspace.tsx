@@ -198,12 +198,12 @@ export function SuppliersWorkspace({
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-zinc-200 bg-white p-5 dark:border-[#292929] dark:bg-[#141414]">
         <div>
-          <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+          <h1 className="text-lg font-semibold text-zinc-900 dark:text-[#F5F5F5]">
             Supplier Management &amp; Quality Performance
           </h1>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-[#A3A3A3]">
             Inactive suppliers are preserved for historical PO traceability and blocked from new
             purchase orders.
           </p>
@@ -213,7 +213,7 @@ export function SuppliersWorkspace({
           <button
             type="button"
             onClick={() => setShowCreate(true)}
-            className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700"
+            className="inline-flex items-center gap-2 rounded-md bg-[var(--primary)] px-3.5 py-2 text-xs font-medium text-[var(--primary-foreground)] hover:opacity-90"
           >
             <Plus className="h-4 w-4" />
             <span>Register Supplier</span>
@@ -221,22 +221,22 @@ export function SuppliersWorkspace({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-zinc-200 bg-white p-4 dark:border-[#292929] dark:bg-[#141414]">
         <div className="relative min-w-64 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-zinc-400" />
           <input
             type="text"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search supplier code, name, or contact..."
-            className="w-full rounded-md border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs dark:border-slate-700 dark:bg-slate-950"
+            className="w-full rounded-md border border-zinc-300 bg-white py-2 pl-9 pr-3 text-xs dark:border-[#292929] dark:bg-[#111111]"
           />
         </div>
         <select
           aria-label="Filter supplier status"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="rounded-md border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950"
+          className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-xs dark:border-[#292929] dark:bg-[#111111]"
         >
           <option value="ALL">All Statuses</option>
           <option value="ACTIVE">Active Only</option>
@@ -244,10 +244,10 @@ export function SuppliersWorkspace({
         </select>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <div className="overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-[#292929] dark:bg-[#141414]">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
-            <thead className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+            <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-[#292929] dark:bg-[#1B1B1B] dark:text-[#A3A3A3]">
               <tr>
                 <th className="px-4 py-3 font-semibold">Supplier</th>
                 <th className="px-4 py-3 font-semibold">Contact</th>
@@ -258,25 +258,25 @@ export function SuppliersWorkspace({
                 <th className="px-4 py-3 text-right font-semibold">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+            <tbody className="divide-y divide-zinc-200 dark:divide-[#292929]">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan={7} className="px-4 py-8 text-center text-zinc-500">
                     No suppliers match your filter.
                   </td>
                 </tr>
               ) : (
                 filtered.map((s) => (
-                  <tr key={s.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                  <tr key={s.id} className="hover:bg-zinc-50/70 dark:hover:bg-[#242424]">
                     <td className="px-4 py-3 align-top">
-                      <div className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                      <div className="font-mono font-semibold text-zinc-900 dark:text-[#F5F5F5]">
                         {s.code}
                       </div>
-                      <div className="font-medium text-slate-800 dark:text-slate-200">{s.name}</div>
+                      <div className="font-medium text-zinc-800 dark:text-[#F5F5F5]">{s.name}</div>
                     </td>
                     <td className="px-4 py-3 align-top">
                       <div>{s.contactPerson}</div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-[11px] text-zinc-500">
                         {s.email} • {s.phone}
                       </div>
                     </td>
@@ -290,7 +290,7 @@ export function SuppliersWorkspace({
                           {s.acceptanceRate}% ({s.acceptedUnits} ok / {s.defectiveUnits} def)
                         </span>
                       ) : (
-                        <span className="text-slate-400">No GRNs yet</span>
+                        <span className="text-zinc-400">No GRNs yet</span>
                       )}
                     </td>
                     <td className="px-4 py-3 align-top">
@@ -298,7 +298,7 @@ export function SuppliersWorkspace({
                         className={`inline-block rounded px-2 py-0.5 text-[11px] font-medium ${
                           s.status === "ACTIVE"
                             ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
-                            : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                            : "bg-zinc-100 text-zinc-600 dark:bg-[#1B1B1B] dark:text-[#A3A3A3]"
                         }`}
                       >
                         {s.status}
@@ -309,7 +309,7 @@ export function SuppliersWorkspace({
                         <button
                           type="button"
                           onClick={() => void openDetail(s.id)}
-                          className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-[11px] font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                          className="inline-flex items-center gap-1 rounded border border-zinc-300 px-2 py-1 text-[11px] font-medium hover:bg-zinc-100 dark:border-[#292929] dark:hover:bg-[#242424]"
                         >
                           <Eye className="h-3 w-3" />
                           <span>History</span>
@@ -318,7 +318,7 @@ export function SuppliersWorkspace({
                           <button
                             type="button"
                             onClick={() => openEdit(s)}
-                            className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-[11px] font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                            className="inline-flex items-center gap-1 rounded border border-zinc-300 px-2 py-1 text-[11px] font-medium hover:bg-zinc-100 dark:border-[#292929] dark:hover:bg-[#242424]"
                           >
                             <Pencil className="h-3 w-3" />
                             <span>Edit</span>
@@ -336,13 +336,13 @@ export function SuppliersWorkspace({
 
       {/* Create Supplier Modal */}
       {showCreate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
           <form
             onSubmit={handleCreate}
-            className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900"
+            className="w-full max-w-lg rounded-lg border border-zinc-200 bg-white p-6 shadow-xl dark:border-[#292929] dark:bg-[#141414]"
           >
             <div className="flex items-center gap-2">
-              <Building2 className="h-4 w-4 text-blue-600" />
+              <Building2 className="h-4 w-4 text-[var(--foreground)]" />
               <h2 className="text-base font-semibold">Register New Supplier</h2>
             </div>
 
@@ -355,7 +355,7 @@ export function SuppliersWorkspace({
                   value={createForm.code}
                   onChange={(e) => setCreateForm({ ...createForm, code: e.target.value })}
                   placeholder="SUP-ZENITH"
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-1.5 text-sm dark:border-[#292929] dark:bg-[#111111]"
                 />
               </div>
               <div>
@@ -368,7 +368,7 @@ export function SuppliersWorkspace({
                   onChange={(e) =>
                     setCreateForm({ ...createForm, leadTimeDays: e.target.value })
                   }
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-1.5 text-sm dark:border-[#292929] dark:bg-[#111111]"
                 />
               </div>
               <div className="sm:col-span-2">
@@ -378,7 +378,7 @@ export function SuppliersWorkspace({
                   required
                   value={createForm.name}
                   onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-1.5 text-sm dark:border-[#292929] dark:bg-[#111111]"
                 />
               </div>
               <div>
@@ -390,7 +390,7 @@ export function SuppliersWorkspace({
                   onChange={(e) =>
                     setCreateForm({ ...createForm, contactPerson: e.target.value })
                   }
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-1.5 text-sm dark:border-[#292929] dark:bg-[#111111]"
                 />
               </div>
               <div>
@@ -400,7 +400,7 @@ export function SuppliersWorkspace({
                   required
                   value={createForm.phone}
                   onChange={(e) => setCreateForm({ ...createForm, phone: e.target.value })}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-1.5 text-sm dark:border-[#292929] dark:bg-[#111111]"
                 />
               </div>
               <div className="sm:col-span-2">
@@ -410,7 +410,7 @@ export function SuppliersWorkspace({
                   required
                   value={createForm.email}
                   onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-1.5 text-sm dark:border-[#292929] dark:bg-[#111111]"
                 />
               </div>
               <div className="sm:col-span-2">
@@ -419,7 +419,7 @@ export function SuppliersWorkspace({
                   type="text"
                   value={createForm.address}
                   onChange={(e) => setCreateForm({ ...createForm, address: e.target.value })}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-1.5 text-sm dark:border-[#292929] dark:bg-[#111111]"
                 />
               </div>
             </div>
@@ -428,7 +428,7 @@ export function SuppliersWorkspace({
               <button
                 type="button"
                 onClick={() => setShowCreate(false)}
-                className="rounded-md border border-slate-300 px-4 py-2 text-xs font-medium dark:border-slate-700"
+                className="rounded-md border border-zinc-300 px-4 py-2 text-xs font-medium dark:border-[#292929]"
               >
                 Cancel
               </button>
@@ -436,7 +436,7 @@ export function SuppliersWorkspace({
                 type="submit"
                 loading={creating}
                 loadingText="Registering..."
-                className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
+                className="rounded-md bg-[var(--primary)] px-4 py-2 text-xs font-medium text-[var(--primary-foreground)] hover:opacity-90"
               >
                 Register Supplier
               </LoadingButton>
@@ -447,10 +447,10 @@ export function SuppliersWorkspace({
 
       {/* Edit Supplier Modal */}
       {editing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
           <form
             onSubmit={handleSaveEdit}
-            className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900"
+            className="w-full max-w-lg rounded-lg border border-zinc-200 bg-white p-6 shadow-xl dark:border-[#292929] dark:bg-[#141414]"
           >
             <h2 className="text-base font-semibold">Edit Supplier — {editing.code}</h2>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -461,7 +461,7 @@ export function SuppliersWorkspace({
                   required
                   value={editForm.name}
                   onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-1.5 text-sm dark:border-[#292929] dark:bg-[#111111]"
                 />
               </div>
               <div>
@@ -471,7 +471,7 @@ export function SuppliersWorkspace({
                   required
                   value={editForm.contactPerson}
                   onChange={(e) => setEditForm({ ...editForm, contactPerson: e.target.value })}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-1.5 text-sm dark:border-[#292929] dark:bg-[#111111]"
                 />
               </div>
               <div>
@@ -481,7 +481,7 @@ export function SuppliersWorkspace({
                   required
                   value={editForm.phone}
                   onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-1.5 text-sm dark:border-[#292929] dark:bg-[#111111]"
                 />
               </div>
               <div>
@@ -492,7 +492,7 @@ export function SuppliersWorkspace({
                   required
                   value={editForm.leadTimeDays}
                   onChange={(e) => setEditForm({ ...editForm, leadTimeDays: e.target.value })}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-1.5 text-sm dark:border-[#292929] dark:bg-[#111111]"
                 />
               </div>
               <div>
@@ -502,7 +502,7 @@ export function SuppliersWorkspace({
                   onChange={(e) =>
                     setEditForm({ ...editForm, status: e.target.value as SupplierStatus })
                   }
-                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-sm dark:border-[#292929] dark:bg-[#111111]"
                 >
                   <option value="ACTIVE">ACTIVE</option>
                   <option value="INACTIVE">INACTIVE (Blocks new POs)</option>
@@ -514,7 +514,7 @@ export function SuppliersWorkspace({
               <button
                 type="button"
                 onClick={() => setEditing(null)}
-                className="rounded-md border border-slate-300 px-4 py-2 text-xs font-medium dark:border-slate-700"
+                className="rounded-md border border-zinc-300 px-4 py-2 text-xs font-medium dark:border-[#292929]"
               >
                 Cancel
               </button>
@@ -522,7 +522,7 @@ export function SuppliersWorkspace({
                 type="submit"
                 loading={saving}
                 loadingText="Saving..."
-                className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
+                className="rounded-md bg-[var(--primary)] px-4 py-2 text-xs font-medium text-[var(--primary-foreground)] hover:opacity-90"
               >
                 Save Supplier
               </LoadingButton>
@@ -533,32 +533,32 @@ export function SuppliersWorkspace({
 
       {/* Supplier History Modal */}
       {detail && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-          <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-zinc-200 bg-white p-6 shadow-xl dark:border-[#292929] dark:bg-[#141414]">
             <div className="flex items-start justify-between">
               <div>
                 <h2 className="text-base font-semibold">
                   {detail.code} — {detail.name}
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-zinc-500">
                   {detail.contactPerson} • {detail.email} • {detail.phone}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setDetail(null)}
-                className="rounded border border-slate-300 px-3 py-1 text-xs dark:border-slate-700"
+                className="rounded border border-zinc-300 px-3 py-1 text-xs dark:border-[#292929]"
               >
                 Close
               </button>
             </div>
 
-            <h3 className="mt-4 text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <h3 className="mt-4 text-xs font-semibold uppercase tracking-wider text-zinc-500">
               Linked Preferred Products ({detail.preferredProducts.length})
             </h3>
-            <div className="mt-2 divide-y divide-slate-100 rounded border border-slate-200 text-xs dark:divide-slate-800 dark:border-slate-800">
+            <div className="mt-2 divide-y divide-zinc-100 rounded border border-zinc-200 text-xs dark:divide-[#292929] dark:border-[#292929]">
               {detail.preferredProducts.length === 0 ? (
-                <p className="p-3 text-slate-500">No preferred products linked.</p>
+                <p className="p-3 text-zinc-500">No preferred products linked.</p>
               ) : (
                 detail.preferredProducts.map((p) => (
                   <div key={p.id} className="flex items-center justify-between px-3 py-2">
@@ -574,12 +574,12 @@ export function SuppliersWorkspace({
               )}
             </div>
 
-            <h3 className="mt-4 text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <h3 className="mt-4 text-xs font-semibold uppercase tracking-wider text-zinc-500">
               Purchase Order History ({detail.purchaseOrders.length})
             </h3>
-            <div className="mt-2 divide-y divide-slate-100 rounded border border-slate-200 text-xs dark:divide-slate-800 dark:border-slate-800">
+            <div className="mt-2 divide-y divide-zinc-100 rounded border border-zinc-200 text-xs dark:divide-[#292929] dark:border-[#292929]">
               {detail.purchaseOrders.length === 0 ? (
-                <p className="p-3 text-slate-500">
+                <p className="p-3 text-zinc-500">
                   No purchase orders yet (Procurement module unlocks in Milestone 4).
                 </p>
               ) : (

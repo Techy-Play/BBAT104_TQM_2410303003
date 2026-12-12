@@ -4,7 +4,7 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { authConfig } from "@/lib/auth.config";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
   AuthError,
   ForbiddenError,
@@ -24,15 +24,20 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
       },
-      async authorize(rawCredentials) {
+      async authorize(rawCredentials, request) {
         const parsed = loginSchema.safeParse(rawCredentials);
         if (!parsed.success) {
           return null;
         }
 
         const { email, password } = parsed.data;
-        const limit = checkRateLimit(`login:${email}`, 20, 5 * 60 * 1000);
-        if (!limit.allowed) {
+        const clientIp =
+          request instanceof Request ? getClientIp(request.headers) : "unknown";
+        const [emailLimit, ipLimit] = await Promise.all([
+          checkDistributedRateLimit(`login:email:${email}`, 20, 5 * 60 * 1000),
+          checkDistributedRateLimit(`login:ip:${clientIp}`, 40, 5 * 60 * 1000),
+        ]);
+        if (!emailLimit.allowed || !ipLimit.allowed) {
           return null;
         }
 

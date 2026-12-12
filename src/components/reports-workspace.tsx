@@ -170,16 +170,16 @@ export function ReportsWorkspace({
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+      <div className="rounded-lg border border-zinc-200 bg-white p-5 dark:border-[#292929] dark:bg-[#141414]">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
-              <FileBarChart2 className="h-5 w-5 text-blue-600" />
-              <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+              <FileBarChart2 className="h-5 w-5 text-[var(--foreground)]" />
+              <h1 className="text-lg font-semibold text-zinc-900 dark:text-[#F5F5F5]">
                 Operational Reports &amp; Exports
               </h1>
             </div>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-xs text-zinc-500 dark:text-[#A3A3A3]">
               Live server-side reports generated from PostgreSQL with CSV/XLSX formula-injection
               protection and role-governed exports.
             </p>
@@ -194,7 +194,7 @@ export function ReportsWorkspace({
                   loadingText="CSV..."
                   disabled={loading || !!error}
                   onClick={() => void handleExport("csv")}
-                  className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                  className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-[#292929] dark:bg-[#111111] dark:text-[#F5F5F5]"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>Export CSV</span>
@@ -216,7 +216,7 @@ export function ReportsWorkspace({
                   loadingText="PDF..."
                   disabled={loading || !!error}
                   onClick={() => void handleExport("pdf")}
-                  className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+                  className="rounded-md bg-[var(--primary)] px-3 py-1.5 text-xs font-medium text-[var(--primary-foreground)] hover:opacity-90"
                 >
                   <FileText className="h-3.5 w-3.5" />
                   <span>Export PDF</span>
@@ -242,34 +242,34 @@ export function ReportsWorkspace({
                 onClick={() => setReportType(opt.value)}
                 className={`rounded-lg border p-3 text-left transition-colors ${
                   active
-                    ? "border-blue-500 bg-blue-50/70 dark:border-blue-600 dark:bg-blue-950/40"
-                    : "border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/40"
+                    ? "border-[var(--foreground)] bg-[var(--accent)]"
+                    : "border-zinc-200 hover:bg-zinc-50 dark:border-[#292929] dark:hover:bg-[#242424]"
                 }`}
               >
-                <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                <div className="text-xs font-semibold text-zinc-900 dark:text-[#F5F5F5]">
                   {opt.label}
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-500">{opt.description}</div>
+                <div className="mt-0.5 text-[11px] text-zinc-500">{opt.description}</div>
               </button>
             );
           })}
         </div>
 
         {/* Filter Bar */}
-        <div className="mt-4 grid gap-2.5 border-t border-slate-100 pt-4 text-xs sm:grid-cols-2 lg:grid-cols-6 dark:border-slate-800">
+        <div className="mt-4 grid gap-2.5 border-t border-zinc-100 pt-4 text-xs sm:grid-cols-2 lg:grid-cols-6 dark:border-[#292929]">
           <input
             type="text"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Filter SKU / name / PO#..."
             aria-label="Filter report query"
-            className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-950"
+            className="rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 dark:border-[#292929] dark:bg-[#111111]"
           />
           <select
             aria-label="Filter report warehouse"
             value={warehouseId}
             onChange={(e) => setWarehouseId(e.target.value)}
-            className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-950"
+            className="rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 dark:border-[#292929] dark:bg-[#111111]"
           >
             <option value="">All Warehouses</option>
             {warehouses.map((w) => (
@@ -282,7 +282,7 @@ export function ReportsWorkspace({
             aria-label="Filter report category"
             value={categoryId}
             onChange={(e) => setCategoryId(e.target.value)}
-            className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-950"
+            className="rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 dark:border-[#292929] dark:bg-[#111111]"
           >
             <option value="">All Categories</option>
             {categories.map((c) => (
@@ -295,7 +295,7 @@ export function ReportsWorkspace({
             aria-label="Filter report supplier"
             value={supplierId}
             onChange={(e) => setSupplierId(e.target.value)}
-            className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-950"
+            className="rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 dark:border-[#292929] dark:bg-[#111111]"
           >
             <option value="">All Suppliers</option>
             {suppliers.map((s) => (
@@ -309,31 +309,31 @@ export function ReportsWorkspace({
             aria-label="Report start date"
             value={dateFrom}
             onChange={(e) => setDateFrom(e.target.value)}
-            className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-950"
+            className="rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 dark:border-[#292929] dark:bg-[#111111]"
           />
           <input
             type="date"
             aria-label="Report end date"
             value={dateTo}
             onChange={(e) => setDateTo(e.target.value)}
-            className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-950"
+            className="rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 dark:border-[#292929] dark:bg-[#111111]"
           />
         </div>
       </div>
 
       {/* Summary & Timing Telemetry */}
       {report && !loading && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-5 py-3 text-xs dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200 bg-white px-5 py-3 text-xs dark:border-[#292929] dark:bg-[#141414]">
           <div className="flex flex-wrap items-center gap-4">
             {Object.entries(report.summary).map(([label, val]) => (
               <div key={label}>
-                <span className="text-slate-500">{label}: </span>
-                <strong className="font-mono text-slate-900 dark:text-slate-100">{val}</strong>
+                <span className="text-zinc-500">{label}: </span>
+                <strong className="font-mono text-zinc-900 dark:text-[#F5F5F5]">{val}</strong>
               </div>
             ))}
           </div>
-          <div className="flex items-center gap-1.5 font-mono text-[11px] text-slate-600 dark:text-slate-300">
-            <Timer className="h-3.5 w-3.5 text-blue-600" />
+          <div className="flex items-center gap-1.5 font-mono text-[11px] text-zinc-600 dark:text-[#A3A3A3]">
+            <Timer className="h-3.5 w-3.5 text-[var(--foreground)]" />
             <span>
               DB: <strong>{report.timing.dbMs}ms</strong> | API:{" "}
               <strong>{report.timing.apiMs}ms</strong> | Client:{" "}
@@ -360,14 +360,14 @@ export function ReportsWorkspace({
         />
       ) : (
         report && (
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-            <div className="border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+          <div className="overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-[#292929] dark:bg-[#141414]">
+            <div className="border-b border-zinc-200 px-5 py-3 dark:border-[#292929]">
               <h2 className="text-sm font-semibold">{report.title}</h2>
-              <p className="text-[11px] text-slate-500">{report.subtitle}</p>
+              <p className="text-[11px] text-zinc-500">{report.subtitle}</p>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-xs">
-                <thead className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+                <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-[#292929] dark:bg-[#1B1B1B] dark:text-[#A3A3A3]">
                   <tr>
                     {report.columns.map((col) => (
                       <th key={col} className="whitespace-nowrap px-3.5 py-2.5 font-semibold">
@@ -376,9 +376,9 @@ export function ReportsWorkspace({
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                <tbody className="divide-y divide-zinc-200 dark:divide-[#292929]">
                   {report.rows.map((row, idx) => (
-                    <tr key={idx} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                    <tr key={idx} className="hover:bg-zinc-50/70 dark:hover:bg-[#242424]">
                       {row.map((cell, cIdx) => (
                         <td key={cIdx} className="whitespace-nowrap px-3.5 py-2 font-mono text-[11px]">
                           {cell ?? "—"}

@@ -3,15 +3,11 @@
 import type { Role } from "@prisma/client";
 import {
   ArrowLeftRight,
-  Boxes,
   Building2,
-  ChevronLeft,
-  ChevronRight,
   FileBarChart2,
   Gauge,
   LayoutDashboard,
   LogOut,
-  Menu,
   Moon,
   Package,
   PackageCheck,
@@ -20,15 +16,41 @@ import {
   Sparkles,
   Sun,
   Truck,
-  X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { useEffect, useState } from "react";
 import { useAppUi } from "@/components/providers";
+import {
+  ConnectivityBadge,
+  InstallPwaButton,
+  PwaWorkspaceBanners,
+} from "@/components/pwa-controls";
 import { QuickSearch } from "@/components/quick-search";
 import { LoadingButton } from "@/components/ui/loading";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarRail,
+  SidebarTrigger,
+  useSidebar,
+} from "@/components/ui/sidebar";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { ROLE_META } from "@/lib/rbac";
 
 interface AppShellProps {
@@ -41,17 +63,296 @@ interface AppShellProps {
   children: React.ReactNode;
 }
 
+interface NavGroupSpec {
+  label: string;
+  items: Array<{
+    label: string;
+    href: string;
+    icon: typeof LayoutDashboard;
+    visible: boolean;
+  }>;
+}
+
+function AppSidebarInner({
+  user,
+  pathname,
+  signingOut,
+  onSignOut,
+}: {
+  user: AppShellProps["user"];
+  pathname: string;
+  signingOut: boolean;
+  onSignOut: () => void;
+}) {
+  const { state, isMobile, setOpenMobile } = useSidebar();
+  const isCollapsed = !isMobile && state === "collapsed";
+  const roleMeta = ROLE_META[user.role];
+
+  const navGroups: NavGroupSpec[] = [
+    {
+      label: "Overview",
+      items: [
+        {
+          label: "Dashboard",
+          href: "/",
+          icon: LayoutDashboard,
+          visible: true,
+        },
+      ],
+    },
+    {
+      label: "Inventory",
+      items: [
+        {
+          label: "Products & Catalog",
+          href: "/products",
+          icon: Package,
+          visible: true,
+        },
+        {
+          label: "Suppliers",
+          href: "/suppliers",
+          icon: Truck,
+          visible: true,
+        },
+        {
+          label: "Inventory Ops & Ledger",
+          href: "/inventory",
+          icon: ArrowLeftRight,
+          visible: true,
+        },
+        {
+          label: "Warehouses & Transfers",
+          href: "/warehouses",
+          icon: Building2,
+          visible: true,
+        },
+      ],
+    },
+    {
+      label: "Procurement",
+      items: [
+        {
+          label: "Purchases (PR / PO)",
+          href: "/purchases",
+          icon: ShoppingCart,
+          visible: true,
+        },
+        {
+          label: "Goods Receiving (GRN)",
+          href: "/receiving",
+          icon: PackageCheck,
+          visible: true,
+        },
+      ],
+    },
+    {
+      label: "Analytics",
+      items: [
+        {
+          label: "Q13 Benchmarks",
+          href: "/benchmarks",
+          icon: Gauge,
+          visible: true,
+        },
+        {
+          label: "Reports & Exports",
+          href: "/reports",
+          icon: FileBarChart2,
+          visible: true,
+        },
+      ],
+    },
+    {
+      label: "Quality Management",
+      items: [
+        {
+          label: "TQM Quality Hub",
+          href: "/tqm",
+          icon: Sparkles,
+          visible: true,
+        },
+      ],
+    },
+    {
+      label: "Administration",
+      items: [
+        {
+          label: "Admin & RBAC",
+          href: "/admin",
+          icon: ShieldCheck,
+          visible: user.role === "ADMIN",
+        },
+      ],
+    },
+  ]
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => item.visible),
+    }))
+    .filter((group) => group.items.length > 0);
+
+  const initials = user.name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("") || "SF";
+
+  return (
+    <Sidebar collapsible="icon">
+      <SidebarHeader className={isCollapsed ? "justify-center px-2" : "justify-between"}>
+        <Link
+          href="/"
+          aria-label={isCollapsed ? "StockFlow Home" : undefined}
+          onClick={() => setOpenMobile(false)}
+          className="flex items-center gap-2.5 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sidebar-ring)] rounded-md"
+        >
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-cyan-500/35 bg-[#090909]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/brand/stockflow-mark.png"
+              alt="StockFlow"
+              width={32}
+              height={32}
+              className="h-8 w-8 object-cover"
+            />
+          </div>
+          {!isCollapsed && (
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold tracking-tight text-[var(--foreground)]">
+                StockFlow
+              </p>
+              <p className="truncate text-[11px] text-[var(--muted-foreground)]">
+                TQM Q13 Inventory
+              </p>
+            </div>
+          )}
+        </Link>
+      </SidebarHeader>
+
+      <SidebarContent>
+        {navGroups.map((group) => (
+          <SidebarGroup key={group.label}>
+            <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const active =
+                    item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+                  return (
+                    <SidebarMenuItem key={item.href}>
+                      <SidebarMenuButton
+                        asChild
+                        isActive={active}
+                        tooltip={item.label}
+                      >
+                        <Link
+                          href={item.href}
+                          onClick={() => setOpenMobile(false)}
+                        >
+                          <Icon className="h-4 w-4 shrink-0" />
+                          <span className={isCollapsed ? "sr-only" : "truncate"}>
+                            {item.label}
+                          </span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
+      </SidebarContent>
+
+      <SidebarFooter>
+        {isCollapsed ? (
+          <div className="flex flex-col items-center gap-2">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <div
+                  tabIndex={0}
+                  aria-label={`${user.name} (${roleMeta.label})`}
+                  className="flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[11px] font-semibold text-[var(--foreground)]"
+                >
+                  {initials}
+                </div>
+              </TooltipTrigger>
+              <TooltipContent side="right">
+                <p className="font-semibold">{user.name}</p>
+                <p className="text-[11px] text-[var(--muted-foreground)]">
+                  {roleMeta.label} • {user.email}
+                </p>
+              </TooltipContent>
+            </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <LoadingButton
+                  type="button"
+                  allowOffline
+                  loading={signingOut}
+                  aria-label="Sign Out"
+                  onClick={onSignOut}
+                  className="flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] bg-transparent text-[var(--muted-foreground)] hover:bg-[var(--sidebar-accent)] hover:text-[var(--foreground)]"
+                >
+                  <LogOut className="h-3.5 w-3.5 shrink-0" />
+                </LoadingButton>
+              </TooltipTrigger>
+              <TooltipContent side="right">Sign Out</TooltipContent>
+            </Tooltip>
+            <InstallPwaButton variant="sidebar-icon" />
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            <InstallPwaButton variant="sidebar" />
+            <div className="rounded-md border border-[var(--border)] bg-[var(--card)] p-2.5">
+              <p className="truncate text-xs font-semibold text-[var(--foreground)]">
+                {user.name}
+              </p>
+              <p className="truncate text-[11px] text-[var(--muted-foreground)]">
+                {user.email}
+              </p>
+              <span
+                className={`mt-1.5 inline-block rounded px-2 py-0.5 text-[11px] font-medium ${roleMeta.badgeClass}`}
+              >
+                {roleMeta.label}
+              </span>
+            </div>
+            <LoadingButton
+              type="button"
+              allowOffline
+              loading={signingOut}
+              loadingText="Signing out..."
+              onClick={onSignOut}
+              className="flex w-full items-center justify-center gap-2 rounded-md border border-[var(--border)] bg-transparent px-2.5 py-1.5 text-xs font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--sidebar-accent)]"
+            >
+              <LogOut className="h-3.5 w-3.5 shrink-0" />
+              <span>Sign Out</span>
+            </LoadingButton>
+          </div>
+        )}
+      </SidebarFooter>
+
+      <SidebarRail />
+    </Sidebar>
+  );
+}
+
 export function AppShell({ user, children }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { theme, toggleTheme } = useAppUi();
-  const [collapsed, setCollapsed] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
-    setMobileMenuOpen(false);
-  }, [pathname]);
+    // Sync theme on mount if already persisted
+    const saved = window.localStorage.getItem("stockflow-theme");
+    if (saved === "dark") {
+      document.documentElement.classList.add("dark");
+    }
+  }, []);
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -64,224 +365,48 @@ export function AppShell({ user, children }: AppShellProps) {
     }
   }
 
-  const roleMeta = ROLE_META[user.role];
-
-  const navItems = [
-    {
-      label: "Workspace Overview",
-      href: "/",
-      icon: LayoutDashboard,
-      visible: true,
-    },
-    {
-      label: "Products & Catalog",
-      href: "/products",
-      icon: Package,
-      visible: true,
-    },
-    {
-      label: "Suppliers",
-      href: "/suppliers",
-      icon: Truck,
-      visible: true,
-    },
-    {
-      label: "Purchases (PR / PO)",
-      href: "/purchases",
-      icon: ShoppingCart,
-      visible: true,
-    },
-    {
-      label: "Goods Receiving (GRN)",
-      href: "/receiving",
-      icon: PackageCheck,
-      visible: true,
-    },
-    {
-      label: "Inventory Ops & Ledger",
-      href: "/inventory",
-      icon: ArrowLeftRight,
-      visible: true,
-    },
-    {
-      label: "Warehouses & Transfers",
-      href: "/warehouses",
-      icon: Building2,
-      visible: true,
-    },
-    {
-      label: "Q13 Benchmarks",
-      href: "/benchmarks",
-      icon: Gauge,
-      visible: true,
-    },
-    {
-      label: "Reports & Exports",
-      href: "/reports",
-      icon: FileBarChart2,
-      visible: true,
-    },
-    {
-      label: "TQM & Quality Hub",
-      href: "/tqm",
-      icon: Sparkles,
-      visible: true,
-    },
-    {
-      label: "Admin & RBAC",
-      href: "/admin",
-      icon: ShieldCheck,
-      visible: user.role === "ADMIN",
-    },
-  ].filter((item) => item.visible);
-
   return (
-    <div className="flex min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      {/* Mobile Sidebar Backdrop */}
-      {mobileMenuOpen && (
-        <div
-          aria-hidden="true"
-          onClick={() => setMobileMenuOpen(false)}
-          className="fixed inset-0 z-30 bg-slate-950/50 md:hidden"
-        />
-      )}
+    <SidebarProvider defaultOpen={true}>
+      <AppSidebarInner
+        user={user}
+        pathname={pathname}
+        signingOut={signingOut}
+        onSignOut={() => void handleSignOut()}
+      />
 
-      <aside
-        className={`fixed inset-y-0 left-0 z-40 flex shrink-0 flex-col border-r border-slate-200 bg-white transition-all duration-150 md:static dark:border-slate-800 dark:bg-slate-900 ${
-          mobileMenuOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
-        } ${collapsed ? "md:w-16 w-64" : "w-64"}`}
-      >
-        <div className="flex h-14 items-center justify-between border-b border-slate-200 px-3 dark:border-slate-800">
-          <Link href="/" className="flex items-center gap-2.5 overflow-hidden">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-blue-600 text-white">
-              <Boxes className="h-4 w-4" />
-            </div>
-            {(!collapsed || mobileMenuOpen) && (
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold tracking-tight">StockFlow</p>
-                <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                  TQM Q13 Inventory
-                </p>
-              </div>
-            )}
-          </Link>
-          <button
-            type="button"
-            onClick={() => setCollapsed((c) => !c)}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="hidden rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 md:inline-flex dark:hover:bg-slate-800 dark:hover:text-slate-200"
-          >
-            {collapsed ? (
-              <ChevronRight className="h-4 w-4" />
-            ) : (
-              <ChevronLeft className="h-4 w-4" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(false)}
-            aria-label="Close navigation menu"
-            className="rounded p-1 text-slate-500 hover:bg-slate-100 md:hidden dark:hover:bg-slate-800"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <nav className="flex-1 space-y-1 overflow-y-auto p-2.5" aria-label="Primary Navigation">
-          {(!collapsed || mobileMenuOpen) && (
-            <p className="px-2 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Active Modules
-            </p>
-          )}
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active =
-              item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className={`flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-colors ${
-                  active
-                    ? "bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-                }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                {(!collapsed || mobileMenuOpen) && (
-                  <span className="truncate">{item.label}</span>
-                )}
-              </Link>
-            );
-          })}
-        </nav>
-
-        <div className="border-t border-slate-200 p-3 dark:border-slate-800">
-          {(!collapsed || mobileMenuOpen) && (
-            <div className="mb-2.5">
-              <p className="truncate text-xs font-semibold text-slate-800 dark:text-slate-200">
-                {user.name}
-              </p>
-              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                {user.email}
-              </p>
-              <span
-                className={`mt-1.5 inline-block rounded px-2 py-0.5 text-[11px] font-medium ${roleMeta.badgeClass}`}
-              >
-                {roleMeta.label}
-              </span>
-            </div>
-          )}
-          <LoadingButton
-            type="button"
-            loading={signingOut}
-            loadingText="Signing out..."
-            onClick={() => void handleSignOut()}
-            className="flex w-full items-center justify-center gap-2 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            <LogOut className="h-3.5 w-3.5 shrink-0" />
-            {(!collapsed || mobileMenuOpen) && <span>Sign Out</span>}
-          </LoadingButton>
-        </div>
-      </aside>
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 sm:px-6 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex min-w-0 items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label="Open navigation menu"
-              className="rounded-md border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 md:hidden dark:border-slate-700 dark:text-slate-300"
-            >
-              <Menu className="h-4 w-4" />
-            </button>
-            <span className="font-medium text-slate-800 dark:text-slate-200">StockFlow</span>
+      <SidebarInset>
+        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--card)]/95 px-4 backdrop-blur-xs sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5 text-xs text-[var(--muted-foreground)]">
+            <SidebarTrigger />
+            <span className="hidden h-4 w-px bg-[var(--border)] sm:inline-block" />
+            <span className="font-semibold text-[var(--foreground)]">StockFlow</span>
             <span>/</span>
-            <span className="truncate">
-              {pathname === "/" ? "Workspace Overview" : pathname.slice(1).toUpperCase()}
+            <span className="truncate font-mono text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
+              {pathname === "/" ? "Workspace Overview" : pathname.slice(1)}
             </span>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2">
             <QuickSearch />
-            <span className="hidden rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600 lg:inline-block dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+            <ConnectivityBadge />
+            <span className="hidden rounded-md border border-[var(--border)] bg-[var(--secondary)] px-2.5 py-1 text-[11px] font-medium text-[var(--muted-foreground)] lg:inline-flex">
               Q13 Search &amp; Benchmark Ready
             </span>
             <button
               type="button"
               onClick={toggleTheme}
               aria-label="Toggle color theme"
-              className="rounded-md border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] bg-transparent text-[var(--muted-foreground)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
             </button>
           </div>
         </header>
 
+        <PwaWorkspaceBanners />
+
         <main className="min-w-0 flex-1 p-4 sm:p-6">{children}</main>
-      </div>
-    </div>
+      </SidebarInset>
+    </SidebarProvider>
   );
 }

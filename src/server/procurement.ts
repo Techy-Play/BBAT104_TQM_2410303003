@@ -7,6 +7,8 @@ import {
   DuplicateIdempotencyError,
   generateDocumentNumber,
   InactiveEntityError,
+  runStockTransaction,
+  type StockTxOptions,
 } from "@/server/stock-engine";
 
 function isUniqueConstraintError(err: unknown, field: string): boolean {
@@ -116,10 +118,9 @@ export async function createPurchaseRequestOp(
     }
   }
 
-  const prNumber = generateDocumentNumber("PR");
-
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await runStockTransaction(async (tx) => {
+      const prNumber = generateDocumentNumber("PR");
       const pr = await tx.purchaseRequest.create({
         data: {
           prNumber,
@@ -189,7 +190,7 @@ export async function resolvePurchaseRequestOp(
 
   assertNotSelfApproval(pr.requestedById, actor.id);
 
-  return prisma.$transaction(async (tx) => {
+  return runStockTransaction(async (tx) => {
     const nextStatus = decision === "APPROVE" ? "APPROVED" : "REJECTED";
     const guard = await tx.purchaseRequest.updateMany({
       where: { id: prId, status: "PENDING_APPROVAL" },
@@ -295,11 +296,11 @@ export async function createPurchaseOrderOp(
     totalAmount += item.orderedQty * item.unitCost;
   }
 
-  const poNumber = generateDocumentNumber("PO");
   const normalizedPrId = input.prId?.trim() ? input.prId.trim() : null;
 
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await runStockTransaction(async (tx) => {
+      const poNumber = generateDocumentNumber("PO");
       if (normalizedPrId) {
         const prGuard = await tx.purchaseRequest.updateMany({
           where: { id: normalizedPrId, status: "APPROVED" },
@@ -388,7 +389,7 @@ export async function resolvePurchaseOrderOp(
 
   assertNotSelfApproval(po.createdById, actor.id);
 
-  return prisma.$transaction(async (tx) => {
+  return runStockTransaction(async (tx) => {
     const nextStatus = decision === "APPROVE" ? "APPROVED" : "CANCELLED";
     const guard = await tx.purchaseOrder.updateMany({
       where: { id: poId, status: "PENDING_APPROVAL" },
@@ -440,6 +441,7 @@ export async function createGoodsReceiptOp(
       expiryDate?: string | null;
     }>;
   },
+  txOptions?: StockTxOptions,
 ) {
   const existing = await prisma.goodsReceipt.findUnique({
     where: { idempotencyKey: input.idempotencyKey },
@@ -453,10 +455,9 @@ export async function createGoodsReceiptOp(
     );
   }
 
-  const grnNumber = generateDocumentNumber("GRN");
-
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await runStockTransaction(async (tx) => {
+      const grnNumber = generateDocumentNumber("GRN");
       const poRows = await tx.$queryRaw<
         Array<{ id: string; poNumber: string; warehouseId: string; status: string }>
       >`
@@ -681,7 +682,7 @@ export async function createGoodsReceiptOp(
       });
 
       return grn;
-    });
+    }, txOptions);
   } catch (err) {
     if (isUniqueConstraintError(err, "idempotencyKey")) {
       const dupe = await prisma.goodsReceipt.findUnique({
@@ -727,7 +728,7 @@ export async function verifyGrnDiscrepancyOp(
 
   assertNotSelfApproval(preCheck.receivedById, actor.id);
 
-  return prisma.$transaction(async (tx) => {
+  return runStockTransaction(async (tx) => {
     const grnRows = await tx.$queryRaw<
       Array<{ id: string; grnNumber: string; poId: string; warehouseId: string; status: string }>
     >`

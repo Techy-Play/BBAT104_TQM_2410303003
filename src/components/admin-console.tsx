@@ -166,11 +166,11 @@ export function AdminConsole({
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-        <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+      <div className="rounded-lg border border-zinc-200 bg-white p-6 dark:border-[#292929] dark:bg-[#141414]">
+        <h1 className="text-lg font-semibold text-zinc-900 dark:text-[#F5F5F5]">
           Administration, RBAC &amp; Governance Settings
         </h1>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+        <p className="mt-1 text-xs text-zinc-500 dark:text-[#A3A3A3]">
           Manage user accounts, role assignments, immediate JWT session revocation
           (tokenVersion), and approval thresholds.
         </p>
@@ -179,16 +179,16 @@ export function AdminConsole({
       <div className="grid gap-6 lg:grid-cols-12">
         <form
           onSubmit={handleCreateUser}
-          className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 lg:col-span-5 dark:border-slate-800 dark:bg-slate-900"
+          className="space-y-4 rounded-lg border border-zinc-200 bg-white p-6 lg:col-span-5 dark:border-[#292929] dark:bg-[#141414]"
         >
           <div className="flex items-center gap-2">
-            <UserPlus className="h-4 w-4 text-blue-600" />
+            <UserPlus className="h-4 w-4 text-[var(--foreground)]" />
             <h2 className="text-sm font-semibold">Create User Account</h2>
           </div>
 
           <div className="space-y-3">
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+              <label className="block text-xs font-medium text-zinc-600 dark:text-[#A3A3A3]">
                 Full Name
               </label>
               <input
@@ -198,12 +198,12 @@ export function AdminConsole({
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="e.g. Meera Joshi"
-                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm dark:border-[#292929] dark:bg-[#111111]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+              <label className="block text-xs font-medium text-zinc-600 dark:text-[#A3A3A3]">
                 Email Address
               </label>
               <input
@@ -212,13 +212,13 @@ export function AdminConsole({
                 value={newEmail}
                 onChange={(e) => setNewEmail(e.target.value)}
                 placeholder="user@stockflow.demo"
-                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm dark:border-[#292929] dark:bg-[#111111]"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+                <label className="block text-xs font-medium text-zinc-600 dark:text-[#A3A3A3]">
                   Initial Password
                 </label>
                 <input
@@ -228,18 +228,18 @@ export function AdminConsole({
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="Min 8 chars"
-                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm dark:border-[#292929] dark:bg-[#111111]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+                <label className="block text-xs font-medium text-zinc-600 dark:text-[#A3A3A3]">
                   Assigned Role
                 </label>
                 <select
                   value={newRole}
                   onChange={(e) => setNewRole(e.target.value as Role)}
-                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm dark:border-[#292929] dark:bg-[#111111]"
                 >
                   <option value="ADMIN">Admin</option>
                   <option value="INVENTORY_MANAGER">Inventory Manager</option>
@@ -254,7 +254,7 @@ export function AdminConsole({
             type="submit"
             loading={creatingUser}
             loadingText="Creating..."
-            className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
+            className="rounded-md bg-[var(--primary)] px-4 py-2 text-xs font-medium text-[var(--primary-foreground)] hover:opacity-90"
           >
             <UserPlus className="h-3.5 w-3.5" />
             <span>Create Account</span>
@@ -263,7 +263,7 @@ export function AdminConsole({
 
         <form
           onSubmit={handleSaveSettings}
-          className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900"
+          className="space-y-4 rounded-lg border border-zinc-200 bg-white p-6 lg:col-span-7 dark:border-[#292929] dark:bg-[#141414]"
         >
           <div className="flex items-center gap-2">
             <ShieldAlert className="h-4 w-4 text-amber-600" />
@@ -274,7 +274,7 @@ export function AdminConsole({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+              <label className="block text-xs font-medium text-zinc-600 dark:text-[#A3A3A3]">
                 Currency Code
               </label>
               <input
@@ -285,12 +285,12 @@ export function AdminConsole({
                 onChange={(e) =>
                   setSettings((s) => ({ ...s, currencyCode: e.target.value.toUpperCase() }))
                 }
-                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm dark:border-[#292929] dark:bg-[#111111]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+              <label className="block text-xs font-medium text-zinc-600 dark:text-[#A3A3A3]">
                 Currency Symbol
               </label>
               <input
@@ -299,12 +299,12 @@ export function AdminConsole({
                 maxLength={4}
                 value={settings.currencySymbol}
                 onChange={(e) => setSettings((s) => ({ ...s, currencySymbol: e.target.value }))}
-                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm dark:border-[#292929] dark:bg-[#111111]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+              <label className="block text-xs font-medium text-zinc-600 dark:text-[#A3A3A3]">
                 Quantity Threshold (Units requiring Admin approval above)
               </label>
               <input
@@ -318,12 +318,12 @@ export function AdminConsole({
                     adjustmentQtyThreshold: Number(e.target.value),
                   }))
                 }
-                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm dark:border-[#292929] dark:bg-[#111111]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+              <label className="block text-xs font-medium text-zinc-600 dark:text-[#A3A3A3]">
                 Monetary Value Threshold ({settings.currencySymbol})
               </label>
               <input
@@ -338,12 +338,12 @@ export function AdminConsole({
                     adjustmentValueThreshold: Number(e.target.value),
                   }))
                 }
-                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm dark:border-[#292929] dark:bg-[#111111]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+              <label className="block text-xs font-medium text-zinc-600 dark:text-[#A3A3A3]">
                 Issue Quantity Threshold (Units requiring IM/Admin approval)
               </label>
               <input
@@ -357,12 +357,12 @@ export function AdminConsole({
                     issueQtyThreshold: Number(e.target.value),
                   }))
                 }
-                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm dark:border-[#292929] dark:bg-[#111111]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+              <label className="block text-xs font-medium text-zinc-600 dark:text-[#A3A3A3]">
                 Issue Value Threshold ({settings.currencySymbol})
               </label>
               <input
@@ -377,7 +377,7 @@ export function AdminConsole({
                     issueValueThreshold: Number(e.target.value),
                   }))
                 }
-                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm dark:border-[#292929] dark:bg-[#111111]"
               />
             </div>
           </div>
@@ -386,7 +386,7 @@ export function AdminConsole({
             type="submit"
             loading={savingSettings}
             loadingText="Saving..."
-            className="rounded-md bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900"
+            className="rounded-md bg-zinc-900 px-4 py-2 text-xs font-medium text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
           >
             <Save className="h-3.5 w-3.5" />
             <span>Save Threshold Settings</span>
@@ -394,11 +394,11 @@ export function AdminConsole({
         </form>
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+      <div className="rounded-lg border border-zinc-200 bg-white p-6 dark:border-[#292929] dark:bg-[#141414]">
         <h2 className="text-sm font-semibold">User Accounts &amp; Session Control</h2>
         <div className="mt-4 overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
-            <thead className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+            <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-[#292929] dark:bg-[#1B1B1B] dark:text-[#A3A3A3]">
               <tr>
                 <th className="px-3 py-2.5 font-semibold">User</th>
                 <th className="px-3 py-2.5 font-semibold">Role</th>
@@ -407,17 +407,17 @@ export function AdminConsole({
                 <th className="px-3 py-2.5 font-semibold text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+            <tbody className="divide-y divide-zinc-200 dark:divide-[#292929]">
               {users.map((u) => {
                 const isSelf = u.id === currentUserId;
                 const meta = ROLE_META[u.role];
                 return (
                   <tr key={u.id}>
                     <td className="px-3 py-3">
-                      <div className="font-medium text-slate-900 dark:text-slate-100">
-                        {u.name} {isSelf && <span className="text-[11px] text-blue-600">(You)</span>}
+                      <div className="font-medium text-zinc-900 dark:text-[#F5F5F5]">
+                        {u.name} {isSelf && <span className="text-[11px] text-[var(--foreground)]">(You)</span>}
                       </div>
-                      <div className="font-mono text-[11px] text-slate-500">{u.email}</div>
+                      <div className="font-mono text-[11px] text-zinc-500">{u.email}</div>
                     </td>
                     <td className="px-3 py-3">
                       <select
@@ -459,7 +459,7 @@ export function AdminConsole({
                               "Active JWT sessions revoked",
                             )
                           }
-                          className="inline-flex items-center gap-1 rounded border border-slate-300 px-2.5 py-1 text-[11px] font-medium hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                          className="inline-flex items-center gap-1 rounded border border-zinc-300 px-2.5 py-1 text-[11px] font-medium hover:bg-zinc-100 disabled:opacity-50 dark:border-[#292929] dark:hover:bg-[#242424]"
                         >
                           <KeyRound className="h-3 w-3" />
                           <span>Revoke Sessions</span>
@@ -474,7 +474,7 @@ export function AdminConsole({
                               u.isActive ? "Account deactivated" : "Account reactivated",
                             )
                           }
-                          className="rounded border border-slate-300 px-2.5 py-1 text-[11px] font-medium hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                          className="rounded border border-zinc-300 px-2.5 py-1 text-[11px] font-medium hover:bg-zinc-100 disabled:opacity-50 dark:border-[#292929] dark:hover:bg-[#242424]"
                         >
                           {u.isActive ? "Deactivate" : "Activate"}
                         </button>
@@ -488,13 +488,13 @@ export function AdminConsole({
         </div>
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+      <div className="rounded-lg border border-zinc-200 bg-white p-6 dark:border-[#292929] dark:bg-[#141414]">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold">Recent Security &amp; Audit Trail</h2>
           <button
             type="button"
             onClick={refreshAuditLogs}
-            className="inline-flex items-center gap-1.5 rounded border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded border border-zinc-300 px-2.5 py-1 text-xs font-medium hover:bg-zinc-100 dark:border-[#292929] dark:hover:bg-[#242424]"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>Refresh</span>
@@ -503,7 +503,7 @@ export function AdminConsole({
 
         <div className="mt-4 overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
-            <thead className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+            <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-[#292929] dark:bg-[#1B1B1B] dark:text-[#A3A3A3]">
               <tr>
                 <th className="px-3 py-2 font-semibold">Timestamp</th>
                 <th className="px-3 py-2 font-semibold">Action</th>
@@ -512,29 +512,29 @@ export function AdminConsole({
                 <th className="px-3 py-2 font-semibold">Details</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+            <tbody className="divide-y divide-zinc-200 dark:divide-[#292929]">
               {logs.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-3 py-6 text-center text-slate-500">
+                  <td colSpan={5} className="px-3 py-6 text-center text-zinc-500">
                     No audit log events recorded yet.
                   </td>
                 </tr>
               ) : (
                 logs.map((log) => (
                   <tr key={log.id}>
-                    <td className="px-3 py-2.5 font-mono text-[11px] text-slate-500">
+                    <td className="px-3 py-2.5 font-mono text-[11px] text-zinc-500">
                       <FormattedDateTime value={log.createdAt} />
                     </td>
                     <td className="px-3 py-2.5 font-mono text-[11px] font-medium">
                       {log.action}
                     </td>
-                    <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300">
+                    <td className="px-3 py-2.5 text-zinc-600 dark:text-[#A3A3A3]">
                       {log.entityType}
                     </td>
                     <td className="px-3 py-2.5">
                       {log.actor ? `${log.actor.name} (${log.actor.role})` : "System"}
                     </td>
-                    <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300">
+                    <td className="px-3 py-2.5 text-zinc-600 dark:text-[#A3A3A3]">
                       {log.reason ?? "—"}
                     </td>
                   </tr>

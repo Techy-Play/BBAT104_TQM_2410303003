@@ -87,12 +87,12 @@ export const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
 export const ROLE_META: Record<Role, { label: string; badgeClass: string; summary: string }> = {
   ADMIN: {
     label: "Admin",
-    badgeClass: "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900",
+    badgeClass: "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900",
     summary: "Users, RBAC, system thresholds, PO approvals, high-impact adjustments & full audit",
   },
   INVENTORY_MANAGER: {
     label: "Inventory Manager",
-    badgeClass: "bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800",
+    badgeClass: "bg-sky-50 text-sky-700 border border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-900",
     summary: "Product master, normal adjustment approvals, transfer approvals, GRN discrepancy verification & reconciliation",
   },
   PURCHASE_MANAGER: {

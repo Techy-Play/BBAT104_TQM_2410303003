@@ -86,11 +86,11 @@ export default async function WorkspaceOverviewPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+    <div className="mx-auto max-w-7xl space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-4 rounded-lg border border-[var(--border)] bg-[var(--card)] p-6">
         <div>
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:border-emerald-900/70 dark:bg-emerald-950/40 dark:text-emerald-300">
               <CheckCircle2 className="h-3.5 w-3.5" />
               Neon PostgreSQL Connected
             </span>
@@ -98,10 +98,10 @@ export default async function WorkspaceOverviewPage() {
               {roleMeta.label}
             </span>
           </div>
-          <h1 className="mt-3 text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+          <h1 className="mt-3 text-xl font-semibold tracking-tight text-[var(--foreground)]">
             Welcome, {actor.name}
           </h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+          <p className="mt-1 text-sm text-[var(--muted-foreground)]">
             {roleMeta.summary}
           </p>
         </div>
@@ -109,49 +109,49 @@ export default async function WorkspaceOverviewPage() {
         <div className="flex flex-wrap gap-2">
           <Link
             href="/products"
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--secondary)] px-3 py-2 text-xs font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--accent)]"
           >
             <Package className="h-3.5 w-3.5" />
             <span>Products</span>
           </Link>
           <Link
             href="/purchases"
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--secondary)] px-3 py-2 text-xs font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--accent)]"
           >
             <ShoppingCart className="h-3.5 w-3.5" />
             <span>Purchases</span>
           </Link>
           <Link
             href="/receiving"
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--secondary)] px-3 py-2 text-xs font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--accent)]"
           >
             <PackageCheck className="h-3.5 w-3.5" />
             <span>Receiving</span>
           </Link>
           <Link
             href="/inventory"
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--secondary)] px-3 py-2 text-xs font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--accent)]"
           >
             <ArrowLeftRight className="h-3.5 w-3.5" />
             <span>Inventory Ops</span>
           </Link>
           <Link
             href="/benchmarks"
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--secondary)] px-3 py-2 text-xs font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--accent)]"
           >
             <Gauge className="h-3.5 w-3.5" />
             <span>Q13 Benchmarks</span>
           </Link>
           <Link
             href="/reports"
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--secondary)] px-3 py-2 text-xs font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--accent)]"
           >
             <FileBarChart2 className="h-3.5 w-3.5" />
             <span>Reports</span>
           </Link>
           <Link
             href="/tqm"
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--secondary)] px-3 py-2 text-xs font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--accent)]"
           >
             <Sparkles className="h-3.5 w-3.5" />
             <span>TQM Hub</span>
@@ -159,7 +159,7 @@ export default async function WorkspaceOverviewPage() {
           {actor.role === "ADMIN" && (
             <Link
               href="/admin"
-              className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700"
+              className="inline-flex items-center gap-2 rounded-md bg-[var(--primary)] px-3.5 py-2 text-xs font-medium text-[var(--primary-foreground)] transition-opacity hover:opacity-90"
             >
               <ShieldCheck className="h-3.5 w-3.5" />
               <span>Admin Console</span>
@@ -177,13 +177,13 @@ export default async function WorkspaceOverviewPage() {
           return (
             <div
               key={card.label}
-              className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+              className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-5"
             >
-              <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+              <div className="flex items-center justify-between text-[var(--muted-foreground)]">
                 <span className="text-xs font-medium">{card.label}</span>
                 <Icon className="h-4 w-4" />
               </div>
-              <p className="mt-2 text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+              <p className="mt-2 text-2xl font-semibold tabular-nums text-[var(--foreground)]">
                 {card.value}
               </p>
             </div>
@@ -193,34 +193,34 @@ export default async function WorkspaceOverviewPage() {
 
       <DashboardAnalytics analytics={analytics} currencySymbol={sym} />
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+      <div className="grid gap-5 lg:grid-cols-2">
+        <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-6">
+          <h2 className="text-sm font-semibold text-[var(--foreground)]">
             Global Governance Thresholds
           </h2>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-xs text-[var(--muted-foreground)]">
             Enforced server-side across adjustment and approval workflows.
           </p>
-          <dl className="mt-4 divide-y divide-slate-100 text-sm dark:divide-slate-800">
+          <dl className="mt-4 divide-y divide-[var(--border)] text-sm">
             <div className="flex items-center justify-between py-2.5">
-              <dt className="text-slate-600 dark:text-slate-400">Default Currency</dt>
-              <dd className="font-medium text-slate-900 dark:text-slate-100">
+              <dt className="text-[var(--muted-foreground)]">Default Currency</dt>
+              <dd className="font-medium text-[var(--foreground)]">
                 {settings?.currencyCode ?? "INR"} ({settings?.currencySymbol ?? "₹"})
               </dd>
             </div>
             <div className="flex items-center justify-between py-2.5">
-              <dt className="text-slate-600 dark:text-slate-400">
+              <dt className="text-[var(--muted-foreground)]">
                 Adjustment Quantity Threshold (Admin Required Above)
               </dt>
-              <dd className="font-mono font-medium text-slate-900 dark:text-slate-100">
+              <dd className="font-mono font-medium text-[var(--foreground)]">
                 {settings?.adjustmentQtyThreshold ?? 25} units
               </dd>
             </div>
             <div className="flex items-center justify-between py-2.5">
-              <dt className="text-slate-600 dark:text-slate-400">
+              <dt className="text-[var(--muted-foreground)]">
                 Adjustment Value Threshold (Admin Required Above)
               </dt>
-              <dd className="font-mono font-medium text-slate-900 dark:text-slate-100">
+              <dd className="font-mono font-medium text-[var(--foreground)]">
                 {settings?.currencySymbol ?? "₹"}
                 {Number(settings?.adjustmentValueThreshold ?? 10000).toLocaleString("en-IN")}
               </dd>
@@ -228,18 +228,18 @@ export default async function WorkspaceOverviewPage() {
           </dl>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+        <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-6">
+          <h2 className="text-sm font-semibold text-[var(--foreground)]">
             Active Server-Side Permissions ({permissions.length})
           </h2>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-xs text-[var(--muted-foreground)]">
             Verified on every request alongside DB active-status and tokenVersion checks.
           </p>
           <div className="mt-4 flex flex-wrap gap-1.5">
             {permissions.map((perm) => (
               <span
                 key={perm}
-                className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                className="rounded border border-[var(--border)] bg-[var(--secondary)] px-2 py-0.5 font-mono text-[11px] text-[var(--muted-foreground)]"
               >
                 {perm}
               </span>

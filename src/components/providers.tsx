@@ -1,9 +1,10 @@
 "use client";
 
+import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 import { SessionProvider } from "next-auth/react";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { CheckCircle2, AlertTriangle, Info, X } from "lucide-react";
 import { NavigationProgress } from "@/components/navigation-progress";
+import { PwaProvider } from "@/components/pwa-provider";
 
 type Theme = "light" | "dark";
 type ToastType = "success" | "error" | "info";
@@ -67,8 +68,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <SessionProvider>
       <AppUiContext.Provider value={{ theme, toggleTheme, pushToast }}>
-        <NavigationProgress />
-        {children}
+        <PwaProvider>
+          <NavigationProgress />
+          {children}
+        </PwaProvider>
         <div
           aria-live="polite"
           className="fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2 px-4 sm:px-0"
@@ -76,23 +79,23 @@ export function Providers({ children }: { children: React.ReactNode }) {
           {toasts.map((toast) => (
             <div
               key={toast.id}
-              className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-3.5 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+              className="flex items-start gap-3 rounded-lg border border-[var(--border)] bg-[var(--popover)] p-3.5 text-[var(--popover-foreground)] shadow-lg"
             >
               {toast.type === "success" && (
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
               )}
               {toast.type === "error" && (
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
               )}
               {toast.type === "info" && (
-                <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-500" />
               )}
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                <p className="text-sm font-medium text-[var(--foreground)]">
                   {toast.title}
                 </p>
                 {toast.message && (
-                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                  <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
                     {toast.message}
                   </p>
                 )}
@@ -101,7 +104,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
                 type="button"
                 onClick={() => dismissToast(toast.id)}
                 aria-label="Dismiss notification"
-                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
+                className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)]"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
