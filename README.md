@@ -20,7 +20,8 @@ StockFlow is a multi-user inventory operations and TQM platform featuring an **i
 | **M4** | PR -> PO -> Partial GRN + discrepancy verification, Global WAC, 4-stage warehouse transfers | Complete |
 | **M5** | Q13 advanced search & sorting, `Ctrl+K` quick search, `EXPLAIN ANALYZE` telemetry, isolated `1K`/`10K`/`25K` benchmarks, `PROPOSED` presets, consistent loading UX | Complete |
 | **M6** | Live Dashboard Recharts analytics, 6 operational reports + CSV/XLSX/PDF exports, In-App TQM Hub | Complete |
-| **M7** | Auth.js host/redirect fix, route loading progress & responsive fixes, deployment checklist, final docs & regression gates | Complete (Local) |
+| **M7** | Auth.js host/redirect fix, route loading progress & responsive fixes, deployment checklist, final docs & regression gates | Complete |
+| **M8** | Monochrome dark theme, resizable workspaces, StockFlow branding + `login-05` + Demo panel, and installable PWA | Complete (Local) |
 
 ---
 
@@ -48,13 +49,15 @@ TQM/Project/
 │   └── seed-benchmarks.ts         # Idempotent 1K / 10K / 25K isolated benchmark table seeder
 ├── src/
 │   ├── app/
-│   │   ├── (auth)/login/          # Login UI with academic quick-fill demo accounts panel
-│   │   ├── (dashboard)/           # Protected pages + per-route loading.tsx skeletons
+│   │   ├── (auth)/login/          # shadcn login-05 UI with StockFlow mark & academic demo panel
+│   │   ├── (dashboard)/           # Protected pages + /dashboard PWA start URL + loading skeletons
+│   │   ├── offline/               # Branded static offline fallback page
 │   │   └── api/                   # REST endpoints with requireAuth() RBAC & Zod validation
-│   ├── components/                # AppShell, NavigationProgress, QuickSearch & workspaces
-│   ├── lib/                       # Auth, RBAC, rate limiter, export sanitizer, EXPLAIN AST parser
+│   ├── components/                # AppShell, PwaProvider, QuickSearch, Resizable & workspaces
+│   ├── lib/                       # Auth, RBAC, PWA helpers, rate limiter, export sanitizer, EXPLAIN parser
 │   └── server/                    # Atomic stock engine, procurement, transfers, search, benchmarks, analytics, reports, TQM
-└── tests/                         # Unit & live Neon PostgreSQL integration test suites
+├── public/                        # Web App Manifest, Service Worker (sw.js), brand assets & app icons
+└── tests/                         # Unit (34 tests) & live Neon PostgreSQL integration (30 tests) suites
 ```
 
 ---
@@ -66,33 +69,39 @@ TQM/Project/
    npm install
    ```
 2. **Configure `.env`** (copy from [`.env.example`](.env.example); never commit `.env`):
-   - `DATABASE_URL`: Neon pooled (`-pooler`) PostgreSQL connection string (`?sslmode=require`).
+   - `DATABASE_URL`: Neon pooled (`-pooler`) PostgreSQL connection string (`?sslmode=require`). *(Use separate Neon branches for Preview vs. Production.)*
    - `DIRECT_URL`: Neon direct PostgreSQL connection string for Prisma CLI migrations.
-   - `AUTH_SECRET`: Secure random secret (`openssl rand -base64 32`).
+   - `AUTH_SECRET`: Secure random secret (`openssl rand -base64 32`; unique per environment).
    - `AUTH_URL` / `NEXTAUTH_URL`: **Leave unset** locally and on Vercel. `src/lib/auth.config.ts` sets `trustHost: true`, so Auth.js automatically infers the active local port (`:3000`, `:3015`, etc.) or Vercel HTTPS host. Setting `AUTH_URL="http://localhost:3000"` breaks redirects on other ports or deployed URLs.
-3. **Apply migrations and seed baseline data**:
+   - `ENABLE_DEMO_PANEL`: Optional (`"false"` by default). Set to `"true"` **only** on local dev / Vercel Preview for academic viva demos; hard-disabled when `VERCEL_ENV === "production"`.
+   - `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`: Optional Upstash Redis REST credentials for global cross-instance rate limiting on login, report exports, and benchmarks (gracefully falls back to in-memory sliding-window limiting when unset).
+3. **Node.js Runtime Compatibility**:
+   - Target **Node.js `22.x` LTS** locally, in GitHub Actions (`.github/workflows/ci.yml`), and in Vercel Project Settings → Build and Deployment (matching `@types/node` `^22.14.0`).
+4. **Apply migrations and seed baseline data**:
    ```bash
    npx prisma generate
    npx prisma migrate deploy
    npm run prisma:seed
    npm run prisma:seed:benchmarks
    ```
-4. **Run quality checks and tests**:
+5. **Run quality checks and tests**:
    ```bash
    npm run typecheck
    npm run lint
-   npm run test:unit         # 4 unit suites (no DB required)
-   npm run test:integration  # 6 PostgreSQL integration suites (requires seeded DB)
-   npm run test              # Full suite (10 files, 45 tests)
+   npm run test:unit         # 7 unit suites (34 tests, no DB required)
+   npm run test:integration  # 6 PostgreSQL integration suites (30 tests, requires seeded DB)
+   npm run test              # Full suite (13 files, 64 tests)
    npm run build
    npm run dev
    ```
+
+> **Idempotency Retry Behavior (`HTTP 409 Conflict`):** Mutating endpoints (`POST /api/inventory/issues`, `returns`, `adjustments`, `purchases/*`, `receiving/grn`, `warehouses/transfers/*`) enforce `@unique idempotencyKey` and return **`HTTP 409 Conflict`** (`DuplicateIdempotencyError`) on duplicate key submissions rather than replaying a `200`/`201` response, guaranteeing zero duplicate stock deductions or ledger movements.
 
 ---
 
 ## Academic Demo Roles (`/login`)
 
-StockFlow provisions four independent PostgreSQL-backed user roles. For live academic evaluation, safe demonstration-only credentials are displayed on `/login` with one-click quick-fill buttons (never exposed in documentation reports or used in production):
+StockFlow provisions four independent PostgreSQL-backed user roles. On local evaluation builds and Vercel Preview (`VERCEL_ENV !== "production"`), safe demonstration-only credentials appear on `/login` alongside the shadcn `login-05` form with one-click quick-fill buttons. In Vercel Production (`VERCEL_ENV === "production"`), the demo panel is hard-disabled.
 
 | Role | Account Email | Primary Operational Responsibilities |
 | :--- | :--- | :--- |
@@ -110,9 +119,36 @@ StockFlow provisions four independent PostgreSQL-backed user roles. For live aca
 
 ---
 
-## Documentation Index (`README.md` + `14` files in `docs/`)
+## Progressive Web App (PWA) & Offline Architecture
+
+StockFlow is packaged as a standalone installable PWA using Next.js App Router metadata, generated StockFlow symbol icons, `/public/manifest.webmanifest`, and a strict security-first Service Worker (`/public/sw.js`).
+
+### PWA Architecture & Files
+- **Branding & Icons**: Cropped symbol icons (`192x192`, `512x512`, `512x512` maskable safe-zone, `180x180` Apple touch icon, multi-size `favicon.ico`) and full lockup `/public/brand/stockflow-logo.png` + `/public/brand/stockflow-mark.png`.
+- **Web App Manifest (`/public/manifest.webmanifest`)**: Configured with `start_url: "/dashboard"`, `scope: "/"`, `display: "standalone"`, `theme_color: "#090909"`, `background_color: "#090909"`, and `Dashboard`, `Products`, and `Search` shortcuts.
+- **Service Worker (`/public/sw.js`)**: Uses versioned cache `stockflow-static-v1` to precache `/offline`, manifest, icons, and brand assets while deleting obsolete `stockflow-static-*` caches on `activate`.
+
+### Installation Instructions & Browser Compatibility
+- **Desktop Chrome / Edge & Android Chrome**: Click the **Install StockFlow** button inside the login screen, sidebar footer, or dismissible workspace banner (powered by `beforeinstallprompt`), or use the browser address bar install icon.
+- **iOS / iPadOS Safari**: Because Apple Safari does not implement `beforeinstallprompt`, StockFlow detects iOS Safari and opens clear **Share → Add to Home Screen** instructions instead of rendering a broken native prompt button.
+- **Firefox / Desktop Safari**: Displays an informative install compatibility guide without misleading native triggers.
+
+### Offline Capabilities, Security Rules & SW Updates
+- **Strict Non-Caching Policy**: `/api/*`, Auth.js endpoints, `_rsc` React Server Component payloads, authenticated HTML pages, and non-`GET` requests are never cached or queued offline.
+- **Offline Safeguards**: Document navigation falls back cleanly to branded `/offline`, the header/banner displays `Online`, `Offline`, or `Reconnecting`, and `LoadingButton` automatically disables server-dependent mutations offline so StockFlow never fakes stock transactions or displays stale balances as live.
+- **Service Worker Updates**: `/sw.js` serves with `Cache-Control: no-cache, no-store, must-revalidate`. When a new Service Worker installs, `PwaProvider` surfaces an **Update Ready / Reload** bar and activates the updated cache cleanly.
+- **Testing PWA Locally & on HTTPS Preview**:
+  - Local production check: run `npm run build && npm run start` on `http://localhost:3000` (localhost is treated as a secure context by Chrome/Edge DevTools → Application → Manifest / Service Workers).
+  - Real device installation & Lighthouse audit: deploy the branch to Vercel HTTPS Preview and verify install prompt eligibility, standalone launch (`/dashboard`), and offline fallback behavior.
+
+---
+
+## Documentation Index (`README.md`, `SECURITY.md` + `14` files in `docs/`)
+
+0. [PWA_IMPLEMENTATION_REPORT.md](PWA_IMPLEMENTATION_REPORT.md) — StockFlow branding, `login-05`, manifest, SW strategy, install UX, and verification report
 
 1. [README.md](README.md) — Project overview, setup, deployment, and documentation map
+2. [SECURITY.md](SECURITY.md) — Security architecture, demo gating, headers, rate limiting, and vulnerability policy
 2. [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md) — Academic context, Q13 scope, and evaluation summary
 3. [docs/SRS.md](docs/SRS.md) — Formal Software Requirements Specification & RBAC matrix
 4. [docs/REQUIREMENTS_REGISTER.md](docs/REQUIREMENTS_REGISTER.md) — Traceable functional and non-functional requirements register

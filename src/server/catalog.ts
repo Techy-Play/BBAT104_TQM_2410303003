@@ -4,6 +4,7 @@ import {
   applyStockMovements,
   DomainConflictError,
   InactiveEntityError,
+  runStockTransaction,
 } from "@/server/stock-engine";
 
 export const FORBIDDEN_PRODUCT_EDIT_KEYS = [
@@ -92,7 +93,7 @@ export async function createProductOp(
     }
   }
 
-  return prisma.$transaction(async (tx) => {
+  return runStockTransaction(async (tx) => {
     const product = await tx.product.create({
       data: {
         sku: input.sku,
@@ -242,7 +243,7 @@ export async function updateProductOp(
     }
   }
 
-  return prisma.$transaction(async (tx) => {
+  return runStockTransaction(async (tx) => {
     const updated = await tx.product.update({
       where: { id: productId },
       data: {
@@ -312,7 +313,7 @@ export async function createSupplierOp(
     throw new DomainConflictError(`Supplier code "${input.code}" already exists.`);
   }
 
-  return prisma.$transaction(async (tx) => {
+  return runStockTransaction(async (tx) => {
     const supplier = await tx.supplier.create({
       data: {
         code: input.code,
@@ -361,7 +362,7 @@ export async function updateSupplierOp(
     throw new DomainConflictError("Supplier not found.");
   }
 
-  return prisma.$transaction(async (tx) => {
+  return runStockTransaction(async (tx) => {
     const updated = await tx.supplier.update({
       where: { id: supplierId },
       data: {

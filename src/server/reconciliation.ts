@@ -167,6 +167,6 @@ export async function runStockReconciliation(): Promise<ReconciliationSummary> {
         isReconciled: discrepancies.length === 0 && totalOnHandUnits === totalLedgerSumUnits,
       };
     },
-    { isolationLevel: "RepeatableRead" },
+    { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 20_000 },
   );
 }

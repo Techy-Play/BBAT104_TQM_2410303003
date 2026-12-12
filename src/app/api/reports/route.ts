@@ -6,8 +6,9 @@ import {
   buildXlsxBuffer,
 } from "@/lib/export-utils";
 import { prisma } from "@/lib/prisma";
+import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { PERMISSIONS } from "@/lib/rbac";
-import { handleApiError, reportQuerySchema } from "@/lib/validations";
+import { handleApiError, jsonError, reportQuerySchema } from "@/lib/validations";
 import { generateReport } from "@/server/reports";
 
 export async function GET(request: Request) {
@@ -35,6 +36,21 @@ export async function GET(request: Request) {
       await requireAuth(PERMISSIONS.REPORTS_EXPORT, {
         resource: `GET /api/reports?type=${parsed.type}&format=${parsed.format}`,
       });
+
+      const clientIp = getClientIp(request.headers);
+      const [userLimit, ipLimit] = await Promise.all([
+        checkDistributedRateLimit(`report-export:user:${actor.id}`, 20, 60 * 1000),
+        checkDistributedRateLimit(`report-export:ip:${clientIp}`, 40, 60 * 1000),
+      ]);
+      if (!userLimit.allowed || !ipLimit.allowed) {
+        const retryAfter = Math.max(userLimit.retryAfterSeconds, ipLimit.retryAfterSeconds, 1);
+        const res = jsonError(
+          "Report export rate limit reached. Please wait before downloading another file.",
+          429,
+        );
+        res.headers.set("Retry-After", String(retryAfter));
+        return res;
+      }
     }
 
     const report = await generateReport({

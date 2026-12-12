@@ -248,8 +248,8 @@ export function NavigationProgress() {
           aria-label="Navigating to route"
           className="pointer-events-none fixed inset-x-0 top-0 z-50"
         >
-          <div className="h-1 w-full bg-blue-600 motion-safe:animate-pulse motion-reduce:animate-none" />
-          <div className="mx-auto mt-2 flex w-fit items-center gap-1.5 rounded-full border border-blue-200 bg-white/95 px-3 py-1 text-[11px] font-medium text-blue-700 shadow-sm dark:border-blue-800 dark:bg-slate-900/95 dark:text-blue-300">
+          <div className="h-1 w-full bg-[var(--primary)] motion-safe:animate-pulse motion-reduce:animate-none" />
+          <div className="mx-auto mt-2 flex w-fit items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--popover)] px-3 py-1 text-[11px] font-medium text-[var(--foreground)] shadow-sm">
             <Loader2
               aria-hidden="true"
               className="h-3.5 w-3.5 motion-safe:animate-spin motion-reduce:animate-none"

@@ -287,23 +287,23 @@ export function PurchasesWorkspace({
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-        <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+      <div className="rounded-lg border border-zinc-200 bg-white p-5 dark:border-[#292929] dark:bg-[#141414]">
+        <h1 className="text-lg font-semibold text-zinc-900 dark:text-[#F5F5F5]">
           Procurement: Purchase Requests &amp; Purchase Orders
         </h1>
-        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+        <p className="mt-0.5 text-xs text-zinc-500 dark:text-[#A3A3A3]">
           Universal no-self-approval enforced across PR approvals (Purchase Manager / Admin) and PO
           approvals (Admin only). Inactive suppliers and products are blocked.
         </p>
 
-        <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+        <div className="mt-4 flex gap-2 border-t border-zinc-100 pt-3 dark:border-[#292929]">
           <button
             type="button"
             onClick={() => setTab("prs")}
             className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ${
               tab === "prs"
-                ? "bg-blue-600 text-white"
-                : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
+                ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                : "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-[#292929] dark:bg-[#111111] dark:text-[#A3A3A3]"
             }`}
           >
             <FileText className="h-3.5 w-3.5" />
@@ -314,8 +314,8 @@ export function PurchasesWorkspace({
             onClick={() => setTab("pos")}
             className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ${
               tab === "pos"
-                ? "bg-blue-600 text-white"
-                : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
+                ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                : "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-[#292929] dark:bg-[#111111] dark:text-[#A3A3A3]"
             }`}
           >
             <ShoppingCart className="h-3.5 w-3.5" />
@@ -329,10 +329,10 @@ export function PurchasesWorkspace({
           {canCreatePr && (
             <form
               onSubmit={handleCreatePr}
-              className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 lg:col-span-4 dark:border-slate-800 dark:bg-slate-900"
+              className="space-y-3 rounded-lg border border-zinc-200 bg-white p-5 lg:col-span-4 dark:border-[#292929] dark:bg-[#141414]"
             >
               <div className="flex items-center gap-2">
-                <Plus className="h-4 w-4 text-blue-600" />
+                <Plus className="h-4 w-4 text-[var(--foreground)]" />
                 <h2 className="text-sm font-semibold">Raise Purchase Request</h2>
               </div>
               <div>
@@ -340,7 +340,7 @@ export function PurchasesWorkspace({
                 <select
                   value={prWhId}
                   onChange={(e) => setPrWhId(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                 >
                   {warehouses.map((w) => (
                     <option key={w.id} value={w.id}>
@@ -354,7 +354,7 @@ export function PurchasesWorkspace({
                 <select
                   value={prProdId}
                   onChange={(e) => setPrProdId(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                 >
                   {activeProducts.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -371,7 +371,7 @@ export function PurchasesWorkspace({
                   required
                   value={prQty}
                   onChange={(e) => setPrQty(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                 />
               </div>
               <div>
@@ -381,25 +381,25 @@ export function PurchasesWorkspace({
                   value={prNotes}
                   onChange={(e) => setPrNotes(e.target.value)}
                   placeholder="Reorder replenishment"
-                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                 />
               </div>
               <LoadingButton
                 type="submit"
                 loading={creatingPr}
                 loadingText="Submitting..."
-                className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
+                className="w-full rounded-md bg-[var(--primary)] px-4 py-2 text-xs font-medium text-[var(--primary-foreground)] hover:opacity-90"
               >
                 Submit Purchase Request
               </LoadingButton>
             </form>
           )}
 
-          <div className="rounded-xl border border-slate-200 bg-white p-5 lg:col-span-8 dark:border-slate-800 dark:bg-slate-900">
+          <div className="rounded-lg border border-zinc-200 bg-white p-5 lg:col-span-8 dark:border-[#292929] dark:bg-[#141414]">
             <h2 className="text-sm font-semibold">Purchase Request Queue</h2>
             <div className="mt-3 overflow-x-auto">
               <table className="w-full border-collapse text-left text-xs">
-                <thead className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+                <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-[#292929] dark:bg-[#1B1B1B] dark:text-[#A3A3A3]">
                   <tr>
                     <th className="px-3 py-2">PR #</th>
                     <th className="px-3 py-2">Warehouse &amp; Items</th>
@@ -407,10 +407,10 @@ export function PurchasesWorkspace({
                     <th className="px-3 py-2 text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                <tbody className="divide-y divide-zinc-200 dark:divide-[#292929]">
                   {prs.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="px-3 py-6 text-center text-slate-500">
+                      <td colSpan={4} className="px-3 py-6 text-center text-zinc-500">
                         No purchase requests yet.
                       </td>
                     </tr>
@@ -424,14 +424,14 @@ export function PurchasesWorkspace({
                         <tr key={pr.id}>
                           <td className="px-3 py-2.5 align-top">
                             <div className="font-mono font-semibold">{pr.prNumber}</div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[11px] text-zinc-500">
                               By {pr.requestedBy.name}
                             </div>
                           </td>
                           <td className="px-3 py-2.5 align-top">
                             <div className="font-mono">{pr.warehouse.code}</div>
                             {pr.items.map((it) => (
-                              <div key={it.id} className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                              <div key={it.id} className="font-mono text-[11px] text-zinc-600 dark:text-[#A3A3A3]">
                                 {it.product.sku}: {it.requestedQty} {it.product.unit}
                               </div>
                             ))}
@@ -449,7 +449,7 @@ export function PurchasesWorkspace({
                               {pr.status}
                             </span>
                             {pr.purchaseOrder && (
-                              <div className="mt-1 font-mono text-[11px] text-blue-600">
+                              <div className="mt-1 font-mono text-[11px] text-[var(--foreground)]">
                                 → {pr.purchaseOrder.poNumber}
                               </div>
                             )}
@@ -479,7 +479,7 @@ export function PurchasesWorkspace({
                             )}
                             {pr.status === "PENDING_APPROVAL" &&
                               pr.requestedBy.id === currentUserId && (
-                                <span className="text-[11px] text-slate-400">
+                                <span className="text-[11px] text-zinc-400">
                                   Self-approval blocked
                                 </span>
                               )}
@@ -487,7 +487,7 @@ export function PurchasesWorkspace({
                               <button
                                 type="button"
                                 onClick={() => prefillPoFromPr(pr)}
-                                className="inline-flex items-center gap-1 rounded border border-blue-600 px-2 py-1 text-[11px] font-medium text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                                className="inline-flex items-center gap-1 rounded border border-[var(--border)] bg-[var(--secondary)] px-2 py-1 text-[11px] font-medium text-[var(--foreground)] hover:bg-[var(--accent)]"
                               >
                                 <ArrowRightCircle className="h-3 w-3" /> Convert to PO
                               </button>
@@ -509,7 +509,7 @@ export function PurchasesWorkspace({
           {canCreatePo && (
             <form
               onSubmit={handleCreatePo}
-              className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 lg:col-span-4 dark:border-slate-800 dark:bg-slate-900"
+              className="space-y-3 rounded-lg border border-zinc-200 bg-white p-5 lg:col-span-4 dark:border-[#292929] dark:bg-[#141414]"
             >
               <h2 className="text-sm font-semibold">Prepare Purchase Order</h2>
               <div>
@@ -519,7 +519,7 @@ export function PurchasesWorkspace({
                 <select
                   value={poPrId}
                   onChange={(e) => setPoPrId(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                 >
                   <option value="">Standalone PO</option>
                   {approvedPrs.map((pr) => (
@@ -534,7 +534,7 @@ export function PurchasesWorkspace({
                 <select
                   value={poSupplierId}
                   onChange={(e) => setPoSupplierId(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                 >
                   {activeSuppliers.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -548,7 +548,7 @@ export function PurchasesWorkspace({
                 <select
                   value={poWhId}
                   onChange={(e) => setPoWhId(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                 >
                   {warehouses.map((w) => (
                     <option key={w.id} value={w.id}>
@@ -566,7 +566,7 @@ export function PurchasesWorkspace({
                     setPoProdId(e.target.value);
                     if (p) setPoUnitCost(String(p.costPrice));
                   }}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                 >
                   {activeProducts.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -584,7 +584,7 @@ export function PurchasesWorkspace({
                     required
                     value={poQty}
                     onChange={(e) => setPoQty(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                    className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                   />
                 </div>
                 <div>
@@ -598,7 +598,7 @@ export function PurchasesWorkspace({
                     required
                     value={poUnitCost}
                     onChange={(e) => setPoUnitCost(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                    className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                   />
                 </div>
               </div>
@@ -608,14 +608,14 @@ export function PurchasesWorkspace({
                   type="date"
                   value={poExpectedDate}
                   onChange={(e) => setPoExpectedDate(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                 />
               </div>
               <LoadingButton
                 type="submit"
                 loading={creatingPo}
                 loadingText="Creating PO..."
-                className="w-full rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
+                className="w-full rounded-md bg-[var(--primary)] px-4 py-2 text-xs font-medium text-[var(--primary-foreground)] hover:opacity-90"
               >
                 Create Purchase Order
               </LoadingButton>
@@ -623,14 +623,14 @@ export function PurchasesWorkspace({
           )}
 
           <div
-            className={`rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 ${
+            className={`rounded-lg border border-zinc-200 bg-white p-5 dark:border-[#292929] dark:bg-[#141414] ${
               canCreatePo ? "lg:col-span-8" : "lg:col-span-12"
             }`}
           >
             <h2 className="text-sm font-semibold">Purchase Orders</h2>
             <div className="mt-3 overflow-x-auto">
               <table className="w-full border-collapse text-left text-xs">
-                <thead className="border-b border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+                <thead className="border-b border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-[#292929] dark:bg-[#1B1B1B] dark:text-[#A3A3A3]">
                   <tr>
                     <th className="px-3 py-2">PO #</th>
                     <th className="px-3 py-2">Supplier &amp; WH</th>
@@ -639,10 +639,10 @@ export function PurchasesWorkspace({
                     <th className="px-3 py-2 text-right">Admin Approval</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                <tbody className="divide-y divide-zinc-200 dark:divide-[#292929]">
                   {pos.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-3 py-6 text-center text-slate-500">
+                      <td colSpan={5} className="px-3 py-6 text-center text-zinc-500">
                         No purchase orders created yet.
                       </td>
                     </tr>
@@ -656,14 +656,14 @@ export function PurchasesWorkspace({
                         <tr key={po.id}>
                           <td className="px-3 py-2.5 align-top">
                             <div className="font-mono font-semibold">{po.poNumber}</div>
-                            <div className="font-mono text-[11px] text-slate-500">
+                            <div className="font-mono text-[11px] text-zinc-500">
                               {currencySymbol}
                               {po.totalAmount.toLocaleString("en-IN")}
                             </div>
                           </td>
                           <td className="px-3 py-2.5 align-top">
                             <div>{po.supplier.name}</div>
-                            <div className="font-mono text-[11px] text-slate-500">
+                            <div className="font-mono text-[11px] text-zinc-500">
                               → {po.warehouse.code}
                             </div>
                           </td>
@@ -682,7 +682,7 @@ export function PurchasesWorkspace({
                                 po.status === "APPROVED" || po.status === "RECEIVED"
                                   ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
                                   : po.status === "PARTIALLY_RECEIVED"
-                                    ? "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
+                                    ? "border border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-900/70 dark:bg-sky-950/40 dark:text-sky-300"
                                     : po.status === "PENDING_APPROVAL"
                                       ? "bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
                                       : "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
@@ -715,14 +715,14 @@ export function PurchasesWorkspace({
                                   </LoadingButton>
                                 </div>
                               ) : (
-                                <span className="text-[11px] text-slate-400">
+                                <span className="text-[11px] text-zinc-400">
                                   {po.createdBy.id === currentUserId
                                     ? "Self-approval blocked"
                                     : "Admin approval required"}
                                 </span>
                               )
                             ) : (
-                              <span className="text-[11px] text-slate-500">
+                              <span className="text-[11px] text-zinc-500">
                                 {po.approvedBy ? `By ${po.approvedBy.name}` : "—"}
                               </span>
                             )}

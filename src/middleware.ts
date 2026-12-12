@@ -5,7 +5,16 @@ import { buildSameOriginRedirectUrl } from "@/lib/redirect-url";
 
 const { auth } = NextAuth(authConfig);
 
-const PUBLIC_PATHS = ["/login", "/api/auth", "/api/health"];
+const PUBLIC_PATHS = [
+  "/login",
+  "/offline",
+  "/api/auth",
+  "/api/health",
+  "/manifest.webmanifest",
+  "/sw.js",
+  "/icons",
+  "/brand",
+];
 
 export default auth((req) => {
   const { pathname, search } = req.nextUrl;
@@ -34,5 +43,7 @@ export default auth((req) => {
 });
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|icons/|brand/).*)",
+  ],
 };
