@@ -55,3 +55,14 @@ export function isDemoPanelEnabled(
   }
   return env.ENABLE_DEMO_PANEL?.trim().toLowerCase() === "true";
 }
+
+/**
+ * Controls /login rendering of the 4 academic demo accounts:
+ * Visible across all evaluation URLs (https://ihgst-portal.quest, Vercel Preview, and local)
+ * unless explicitly disabled via ENABLE_DEMO_PANEL="false".
+ */
+export function shouldRenderDemoPanel(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  return env.ENABLE_DEMO_PANEL?.trim().toLowerCase() !== "false";
+}

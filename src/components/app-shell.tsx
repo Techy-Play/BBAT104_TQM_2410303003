@@ -20,7 +20,7 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAppUi } from "@/components/providers";
 import {
   ConnectivityBadge,
@@ -239,7 +239,9 @@ function AppSidebarInner({
                 {group.items.map((item) => {
                   const Icon = item.icon;
                   const active =
-                    item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+                    item.href === "/"
+                      ? pathname === "/" || pathname === "/dashboard"
+                      : pathname.startsWith(item.href);
                   return (
                     <SidebarMenuItem key={item.href}>
                       <SidebarMenuButton
@@ -346,14 +348,6 @@ export function AppShell({ user, children }: AppShellProps) {
   const { theme, toggleTheme } = useAppUi();
   const [signingOut, setSigningOut] = useState(false);
 
-  useEffect(() => {
-    // Sync theme on mount if already persisted
-    const saved = window.localStorage.getItem("stockflow-theme");
-    if (saved === "dark") {
-      document.documentElement.classList.add("dark");
-    }
-  }, []);
-
   async function handleSignOut() {
     setSigningOut(true);
     try {
@@ -382,12 +376,15 @@ export function AppShell({ user, children }: AppShellProps) {
             <span className="font-semibold text-[var(--foreground)]">StockFlow</span>
             <span>/</span>
             <span className="truncate font-mono text-[11px] uppercase tracking-wide text-[var(--muted-foreground)]">
-              {pathname === "/" ? "Workspace Overview" : pathname.slice(1)}
+              {pathname === "/" || pathname === "/dashboard"
+                ? "Workspace Overview"
+                : pathname.slice(1)}
             </span>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
             <QuickSearch />
+            <InstallPwaButton variant="header" />
             <ConnectivityBadge />
             <span className="hidden rounded-md border border-[var(--border)] bg-[var(--secondary)] px-2.5 py-1 text-[11px] font-medium text-[var(--muted-foreground)] lg:inline-flex">
               Q13 Search &amp; Benchmark Ready

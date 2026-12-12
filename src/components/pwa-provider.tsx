@@ -1,6 +1,16 @@
 "use client";
 
-import { Download, Info, RefreshCw, Share, Smartphone, Wifi, WifiOff, X } from "lucide-react";
+import {
+  CheckCircle2,
+  Download,
+  Monitor,
+  RefreshCw,
+  Share,
+  Smartphone,
+  Wifi,
+  WifiOff,
+  X,
+} from "lucide-react";
 import {
   createContext,
   useCallback,
@@ -22,12 +32,21 @@ export interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
 }
 
+declare global {
+  interface Window {
+    __stockflowDeferredPrompt?: BeforeInstallPromptEvent | null;
+    __stockflowAppInstalled?: boolean;
+  }
+}
+
 export type ConnectivityState = "online" | "offline" | "reconnecting";
+export type ServiceWorkerStatus = "registering" | "active" | "unsupported" | "error";
 
 export interface PwaContextValue {
   canInstall: boolean;
   isInstalled: boolean;
   connectivity: ConnectivityState;
+  swStatus: ServiceWorkerStatus;
   platformInfo: PwaPlatformInfo;
   updateAvailable: boolean;
   bannerDismissed: boolean;
@@ -56,6 +75,7 @@ export function usePwaOptional(): PwaContextValue {
     canInstall: false,
     isInstalled: false,
     connectivity: "online",
+    swStatus: "registering",
     platformInfo: DEFAULT_PLATFORM_INFO,
     updateAvailable: false,
     bannerDismissed: false,
@@ -83,16 +103,24 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
   const [canInstall, setCanInstall] = useState(false);
   const [isInstalled, setIsInstalled] = useState(false);
   const [connectivity, setConnectivity] = useState<ConnectivityState>("online");
+  const [swStatus, setSwStatus] = useState<ServiceWorkerStatus>("registering");
   const [platformInfo, setPlatformInfo] = useState<PwaPlatformInfo>(DEFAULT_PLATFORM_INFO);
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [showInstallHelp, setShowInstallHelp] = useState(false);
 
   useEffect(() => {
-    const standalone = isStandaloneDisplayMode();
+    const standalone =
+      isStandaloneDisplayMode() || Boolean(window.__stockflowAppInstalled);
     setIsInstalled(standalone);
     setPlatformInfo(detectPwaPlatform(window.navigator.userAgent, standalone));
     setConnectivity(window.navigator.onLine ? "online" : "offline");
+
+    // Pick up any beforeinstallprompt captured by the root <head> script before hydration.
+    if (!standalone && window.__stockflowDeferredPrompt) {
+      deferredPromptRef.current = window.__stockflowDeferredPrompt;
+      setCanInstall(true);
+    }
 
     try {
       if (window.sessionStorage.getItem("stockflow-install-banner-dismissed") === "1") {
@@ -108,11 +136,13 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
         : null;
 
     const handleDisplayModeChange = () => {
-      const nextStandalone = isStandaloneDisplayMode();
+      const nextStandalone =
+        isStandaloneDisplayMode() || Boolean(window.__stockflowAppInstalled);
       setIsInstalled(nextStandalone);
       setPlatformInfo(detectPwaPlatform(window.navigator.userAgent, nextStandalone));
       if (nextStandalone) {
         deferredPromptRef.current = null;
+        window.__stockflowDeferredPrompt = null;
         setCanInstall(false);
       }
     };
@@ -121,12 +151,23 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
 
     const handleBeforeInstallPrompt = (event: Event) => {
       event.preventDefault();
-      deferredPromptRef.current = event as BeforeInstallPromptEvent;
+      const promptEvent = event as BeforeInstallPromptEvent;
+      deferredPromptRef.current = promptEvent;
+      window.__stockflowDeferredPrompt = promptEvent;
       setCanInstall(!isStandaloneDisplayMode());
+    };
+
+    const handleEarlyPromptCaptured = () => {
+      if (window.__stockflowDeferredPrompt && !isStandaloneDisplayMode()) {
+        deferredPromptRef.current = window.__stockflowDeferredPrompt;
+        setCanInstall(true);
+      }
     };
 
     const handleAppInstalled = () => {
       deferredPromptRef.current = null;
+      window.__stockflowDeferredPrompt = null;
+      window.__stockflowAppInstalled = true;
       setCanInstall(false);
       setIsInstalled(true);
       setShowInstallHelp(false);
@@ -166,32 +207,47 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     };
 
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+    window.addEventListener("stockflow:beforeinstallprompt", handleEarlyPromptCaptured);
     window.addEventListener("appinstalled", handleAppInstalled);
+    window.addEventListener("stockflow:appinstalled", handleAppInstalled);
     window.addEventListener("offline", handleOffline);
     window.addEventListener("online", handleOnline);
 
     // Register Service Worker safely outside SSR.
     let controllerReloadPending = false;
     const handleControllerChange = () => {
+      setSwStatus("active");
       if (controllerReloadPending) {
         window.location.reload();
       }
     };
 
-    if ("serviceWorker" in navigator) {
+    if (!("serviceWorker" in navigator)) {
+      setSwStatus("unsupported");
+    } else {
       navigator.serviceWorker.addEventListener("controllerchange", handleControllerChange);
       navigator.serviceWorker
         .register("/sw.js", { scope: "/" })
         .then((registration) => {
+          if (registration.active) {
+            setSwStatus("active");
+          }
           if (registration.waiting) {
             waitingWorkerRef.current = registration.waiting;
             setUpdateAvailable(true);
           }
 
+          navigator.serviceWorker.ready
+            .then(() => setSwStatus("active"))
+            .catch(() => undefined);
+
           registration.addEventListener("updatefound", () => {
             const installing = registration.installing;
             if (!installing) return;
             installing.addEventListener("statechange", () => {
+              if (installing.state === "activated") {
+                setSwStatus("active");
+              }
               if (
                 installing.state === "installed" &&
                 navigator.serviceWorker.controller
@@ -203,14 +259,16 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
           });
         })
         .catch(() => {
-          // Service worker registration failed cleanly without interrupting app operation.
+          setSwStatus("error");
         });
     }
 
     return () => {
       mediaQuery?.removeEventListener?.("change", handleDisplayModeChange);
       window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+      window.removeEventListener("stockflow:beforeinstallprompt", handleEarlyPromptCaptured);
       window.removeEventListener("appinstalled", handleAppInstalled);
+      window.removeEventListener("stockflow:appinstalled", handleAppInstalled);
       window.removeEventListener("offline", handleOffline);
       window.removeEventListener("online", handleOnline);
       if ("serviceWorker" in navigator) {
@@ -232,7 +290,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
   const promptInstall = useCallback(async (): Promise<
     "accepted" | "dismissed" | "unavailable"
   > => {
-    const deferred = deferredPromptRef.current;
+    const deferred = deferredPromptRef.current ?? window.__stockflowDeferredPrompt ?? null;
     if (!deferred) {
       setShowInstallHelp(true);
       return "unavailable";
@@ -242,12 +300,13 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
       await deferred.prompt();
       const choice = await deferred.userChoice;
       deferredPromptRef.current = null;
+      window.__stockflowDeferredPrompt = null;
       setCanInstall(false);
       if (choice.outcome === "dismissed") {
         pushToast({
           type: "info",
           title: "Installation dismissed",
-          message: "You can install StockFlow anytime from your browser address bar.",
+          message: "Use the Install App button or browser address bar icon anytime.",
         });
       }
       return choice.outcome;
@@ -270,6 +329,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
         canInstall,
         isInstalled,
         connectivity,
+        swStatus,
         platformInfo,
         updateAvailable,
         bannerDismissed,
@@ -331,50 +391,91 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
                 <li className="flex items-start gap-2.5">
                   <Share className="mt-0.5 h-4 w-4 shrink-0 text-cyan-500" />
                   <span>
-                    1. Tap the <strong>Share</strong> icon in the Safari toolbar at the bottom or
-                    top of your screen.
+                    <strong>1. Safari Toolbar:</strong> Tap the <strong>Share</strong> icon at the
+                    bottom or top of your iPhone/iPad screen.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-cyan-500" />
                   <span>
-                    2. Scroll down and select <strong>Add to Home Screen</strong>.
+                    <strong>2. Home Screen:</strong> Scroll down and select{" "}
+                    <strong>Add to Home Screen</strong>.
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <Download className="mt-0.5 h-4 w-4 shrink-0 text-cyan-500" />
                   <span>
-                    3. Tap <strong>Add</strong> to install StockFlow in standalone mode.
+                    <strong>3. Confirm:</strong> Tap <strong>Add</strong> to launch StockFlow in
+                    standalone mode.
+                  </span>
+                </li>
+              </ol>
+            ) : platformInfo.platform === "android" ? (
+              <ol className="mt-5 space-y-3 rounded-lg border border-[var(--border)] bg-[var(--muted)] p-4 text-xs text-[var(--foreground)]">
+                <li className="flex items-start gap-2.5">
+                  <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-cyan-500" />
+                  <span>
+                    <strong>1. Chrome Android Menu:</strong> Tap the browser menu button (&#8942;)
+                    in the top-right corner.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <Download className="mt-0.5 h-4 w-4 shrink-0 text-cyan-500" />
+                  <span>
+                    <strong>2. Install App:</strong> Choose <strong>Install app</strong> (or{" "}
+                    <strong>Add to Home screen</strong>) to create a standalone app launcher.
                   </span>
                 </li>
               </ol>
             ) : (
               <div className="mt-5 space-y-3 rounded-lg border border-[var(--border)] bg-[var(--muted)] p-4 text-xs text-[var(--muted-foreground)]">
                 <p className="flex items-start gap-2 text-[var(--foreground)]">
-                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-cyan-500" />
+                  <Monitor className="mt-0.5 h-4 w-4 shrink-0 text-cyan-500" />
                   <span>
-                    Your current browser session did not expose a one-click install prompt yet.
+                    Install StockFlow on Desktop using your browser&apos;s built-in install control
+                    if the native prompt was dismissed or suppressed:
                   </span>
                 </p>
                 <ul className="list-disc space-y-1.5 pl-5">
                   <li>
-                    <strong>Chrome / Edge (Desktop):</strong> Click the install app icon in the
-                    right edge of the address bar or open Browser Menu &rarr;{" "}
+                    <strong>Chrome (Desktop):</strong> Click the <em>Install</em> icon on the right
+                    side of the address bar, or open Menu (&#8942;) &rarr;{" "}
+                    <em>Cast, save, and share</em> &rarr; <em>Install StockFlow</em>.
+                  </li>
+                  <li>
+                    <strong>Microsoft Edge:</strong> Click the <em>App available</em> icon in the
+                    address bar or Menu (&hellip;) &rarr; <em>Apps</em> &rarr;{" "}
                     <em>Install StockFlow</em>.
                   </li>
                   <li>
-                    <strong>Chrome (Android):</strong> Tap the browser menu (&vellip;) &rarr;{" "}
-                    <em>Install app</em> or <em>Add to Home screen</em>.
-                  </li>
-                  <li>
-                    <strong>Firefox / Desktop Safari:</strong> Use a Chromium browser or Safari on
-                    iOS/macOS Dock (&ldquo;Add to Dock&rdquo;) for native PWA installation.
+                    <strong>Safari (macOS) / Firefox:</strong> On macOS Safari choose{" "}
+                    <em>File &rarr; Add to Dock</em>; on Firefox use Chrome or Edge for full PWA
+                    installation.
                   </li>
                 </ul>
               </div>
             )}
 
-            <div className="mt-5 flex items-center justify-between gap-2 text-[11px] text-[var(--muted-foreground)]">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-[11px] text-[var(--muted-foreground)]">
+              <span className="inline-flex items-center gap-1.5">
+                {swStatus === "active" ? (
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5 text-cyan-500" />
+                )}
+                <span>
+                  Service Worker:{" "}
+                  <strong className="text-[var(--foreground)]">
+                    {swStatus === "active"
+                      ? "Active"
+                      : swStatus === "unsupported"
+                        ? "Not Supported"
+                        : swStatus === "error"
+                          ? "Registration Unavailable"
+                          : "Registering..."}
+                  </strong>
+                </span>
+              </span>
               <span className="inline-flex items-center gap-1.5">
                 {connectivity === "offline" ? (
                   <WifiOff className="h-3.5 w-3.5 text-amber-500" />
@@ -387,8 +488,22 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
                   ? "Offline"
                   : connectivity === "reconnecting"
                     ? "Reconnecting..."
-                    : "HTTPS / App Ready"}
+                    : "HTTPS Ready"}
               </span>
+            </div>
+
+            <div className="mt-4 flex items-center justify-end gap-2">
+              {canInstall && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => void promptInstall()}
+                  className="text-xs"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Install Now
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="outline"

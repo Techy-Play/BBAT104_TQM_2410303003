@@ -34,6 +34,10 @@
 
 @layer base {
   :root {
+    color-scheme: light;
+    --scrollbar-track: #f4f4f5;
+    --scrollbar-thumb: #d4d4d8;
+    --scrollbar-thumb-hover: #a1a1aa;
     --background: #fafafa;
     --foreground: #09090b;
     --card: #ffffff;
@@ -83,6 +87,10 @@
   }
 
   .dark {
+    color-scheme: dark;
+    --scrollbar-track: #0d0d0d;
+    --scrollbar-thumb: #2e2e2e;
+    --scrollbar-thumb-hover: #454545;
     --background: #090909;
     --foreground: #f5f5f5;
     --card: #141414;
@@ -132,6 +140,27 @@
 
   * {
     border-color: var(--border);
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb);
+    border-radius: 9999px;
+    border: 2px solid var(--scrollbar-track);
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
   }
 
   body {
