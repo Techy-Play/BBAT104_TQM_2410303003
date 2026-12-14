@@ -1,9 +1,10 @@
 "use client";
 
-import { KeyRound, Lock, Mail, ShieldAlert } from "lucide-react";
+import { KeyRound, Loader2, Lock, Mail, ShieldAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { notifyNavigationStart } from "@/components/navigation-progress";
 import { useAppUi } from "@/components/providers";
 import { InstallPwaButton } from "@/components/pwa-controls";
 import { Button } from "@/components/ui/button";
@@ -40,7 +41,16 @@ export function LoginForm({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!redirecting) return;
+    const timer = window.setTimeout(() => {
+      setRedirecting(false);
+    }, 15000);
+    return () => window.clearTimeout(timer);
+  }, [redirecting]);
 
   const hasDemoAccounts = showDemoPanel && demoAccounts.length > 0;
 
@@ -65,9 +75,11 @@ export function LoginForm({
 
       if (!result || result.error) {
         setErrorMessage("Invalid email, password, or inactive account.");
+        setSubmitting(false);
         return;
       }
 
+      setRedirecting(true);
       pushToast({
         type: "success",
         title: "Signed in to StockFlow",
@@ -79,9 +91,11 @@ export function LoginForm({
         rawCallback.startsWith("/") && !rawCallback.startsWith("//")
           ? rawCallback
           : "/";
+      notifyNavigationStart(safeTarget);
       router.push(safeTarget);
       router.refresh();
     } catch {
+      setRedirecting(false);
       setErrorMessage("Unable to sign in right now. Please try again.");
     } finally {
       setSubmitting(false);
@@ -198,8 +212,8 @@ export function LoginForm({
               <Field>
                 <LoadingButton
                   type="submit"
-                  loading={submitting}
-                  loadingText="Verifying session..."
+                  loading={submitting || redirecting}
+                  loadingText={redirecting ? "Loading workspace..." : "Verifying session..."}
                   className="h-9 w-full rounded-md bg-[var(--primary)] px-4 text-sm font-medium text-[var(--primary-foreground)] transition-opacity hover:opacity-90"
                 >
                   Sign In
@@ -307,6 +321,26 @@ export function LoginForm({
           </div>
         )}
       </div>
+      {redirecting && (
+        <div
+          role="status"
+          aria-live="polite"
+          aria-label="Loading dashboard"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[var(--background)]/85 backdrop-blur-sm"
+        >
+          <div className="flex flex-col items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--card)] px-8 py-6 text-center shadow-lg">
+            <Loader2 className="h-8 w-8 animate-spin text-[var(--primary)]" />
+            <div>
+              <p className="text-sm font-semibold text-[var(--foreground)]">
+                Loading StockFlow Workspace...
+              </p>
+              <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                Preparing your dashboard and live inventory metrics.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
