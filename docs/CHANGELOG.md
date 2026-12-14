@@ -2,6 +2,17 @@
 
 All notable milestones and verified changes are documented in this file.
 
+## [1.0.0] — Multi-Tenant Platform (M14), 3-Way AP (M5), Notification Centre (M10) & Production Release (2026-12-14)
+### Added & Hardened
+- **M14.1–M14.5 — Multi-Store Platform & Tenant Isolation**:
+  - Added additive migrations `20261214180000_m14_1_store_foundation` and `20261214190000_m14_5_store_constraints_hardening` introducing `Store` (`SF-MAIN` Flagship Store, `TZ-001` TechZone Electronics), `SUPER_ADMIN` platform role (`/platform`), store-scoped composite uniqueness (`[storeId, sku]`, `[storeId, code]`, `[storeId, name]`), and cross-store IDOR hardening across suppliers, catalog, procurement, transfers, custom roles, per-store settings (`src/server/store-settings.ts`), TQM logs, and internal dispatch views (`tests/milestone14-tenant-isolation.integration.test.ts`).
+- **M5 — Supplier Invoice Recording & 3-Way AP Matching**:
+  - Added additive migration `20261214200000_m5_supplier_invoices_3way_ap` (`SupplierInvoice`, `SupplierInvoiceItem`, `InvoiceMatchStatus`, `ApPaymentStatus`), `INVOICE_CREATE`/`INVOICE_APPROVE` RBAC, `src/server/ap-invoices.ts` (`evaluateThreeWayMatch` across PO + cumulative GRN accepted qty + vendor invoice), `/api/purchases/invoices/**`, and `/purchases` 3-Way Invoices & AP workspace (`tests/milestone5-ap-invoices.test.ts` + `.integration.test.ts`).
+- **M10 — Role-Based Notification Bell & Notification Centre**:
+  - Added migration `20261214170000_add_notifications`, focused header `NotificationBell`, dedicated `/notifications` Notification Centre (`src/components/notification-centre.tsx`, `/api/notifications/history`, `/api/notifications/clear-read`) with search, status/category filters, pagination, and per-user isolation (`tests/milestone10-notification-centre.integration.test.ts`).
+- **Release & CI Verification**:
+  - Merged `feat/engineering-upgrade` into `main` (`6c907da`), verified `91/91` automated tests (`49` unit + `42` integration, `0` skipped), `15/15` reconciled balance pairs (`0` discrepancies), PostgreSQL 16 CI runs, and Vercel Production (`https://ihgst-portal.quest`, `ENABLE_DEMO_PANEL="false"`) + Preview deployments.
+
 ## [0.8.0] — Engineering Upgrade Plan Execution (M0–M4, M6–M9, M11–M13) (2026-12-14)
 ### Added & Enhanced
 - **M1 — Database Trigram Indexes & Reliable Non-Stock Transaction Helper**:

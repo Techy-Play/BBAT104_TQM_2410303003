@@ -92,9 +92,9 @@ TQM/Project/
    ```bash
    npm run typecheck
    npm run lint
-   npm run test:unit         # 7 unit suites (34 tests, no DB required)
-   npm run test:integration  # 6 PostgreSQL integration suites (30 tests, requires seeded DB)
-   npm run test              # Full suite (13 files, 64 tests)
+   npm run test:unit         # 10 unit suites (49 tests, no DB required)
+   npm run test:integration  # 10 PostgreSQL integration suites (42 tests, requires seeded DB)
+   npm run test              # Full suite (20 files, 91 tests)
    npm run build
    npm run dev
    ```
@@ -103,16 +103,22 @@ TQM/Project/
 
 ---
 
-## Academic Demo Roles (`/login`)
+## Multi-Store Roles & Academic Demo Access (`/login`)
 
-StockFlow provisions four independent PostgreSQL-backed user roles. On local evaluation builds and Vercel Preview (`VERCEL_ENV !== "production"`), safe demonstration-only credentials appear on `/login` alongside the shadcn `login-05` form with one-click quick-fill buttons. In Vercel Production (`VERCEL_ENV === "production"`), the demo panel is hard-disabled.
+StockFlow supports a multi-store architecture with a platform-level `SUPER_ADMIN`, isolated Store Admins (`SF-MAIN` Flagship Store and `TZ-001` TechZone Electronics), operational & auditing roles, dynamic **Custom Roles**, and dedicated B2B Customer & Supplier portals. On local development and Vercel Preview (`VERCEL_ENV !== "production"`), demonstration quick-fill credentials appear on `/login`. In Vercel Production (`https://ihgst-portal.quest`, `VERCEL_ENV === "production"` and `ENABLE_DEMO_PANEL="false"`), the demo panel is hard-disabled.
 
-| Role | Account Email | Primary Operational Responsibilities |
+| Role | Scope | Primary Operational Responsibilities |
 | :--- | :--- | :--- |
-| **Admin** (`ADMIN`) | `admin@stockflow.demo` | Users, RBAC, thresholds, PO approvals, high-impact adjustments, reports/TQM/audit |
-| **Inventory Manager** (`INVENTORY_MANAGER`) | `inventory@stockflow.demo` | Catalog, normal adjustments, large issues, GRN discrepancy verify, transfers, TQM write |
-| **Purchase Manager** (`PURCHASE_MANAGER`) | `purchase@stockflow.demo` | Suppliers, PR approvals, PO preparation, reports exports |
-| **Storekeeper** (`STOREKEEPER`) | `storekeeper@stockflow.demo` | Physical GRNs, issues/returns, adjustment requests, transfer dispatch/receipt, view-only reports (`403` export) |
+| **Super Admin** (`SUPER_ADMIN`) | Platform (`/platform`) | Create/suspend/reactivate stores, provision Store Admins, view platform-wide stats & audit (no routine store stock edits) |
+| **Store Admin** (`ADMIN`) | Store-scoped | Users, custom roles, per-store currency/thresholds, PO approvals, high-impact adjustments, 3-way AP variance approvals & payments |
+| **Inventory Manager** (`INVENTORY_MANAGER`) | Store-scoped | Catalog CRUD, normal adjustments, large issues, GRN discrepancy verification, transfers, B2B order approvals, TQM write |
+| **Purchase Manager** (`PURCHASE_MANAGER`) | Store-scoped | Suppliers, PR approvals, PO preparation, Supplier Invoice recording (3-way match), report exports |
+| **Storekeeper** (`STOREKEEPER`) | Store-scoped | PR requests, physical GRNs, material issues/returns, adjustment requests, transfer dispatch/receipt, view-only reports (`403` export) |
+| **Billing Cashier** (`BILLING_CASHIER`) | Store-scoped (`/pos`) | POS checkout (`Ctrl+I` product search), tax/receipts, and verified POS returns |
+| **TQM Auditor** (`TQM_AUDITOR`) | Store-scoped | Independent read-only access to TQM Hub, FMEA, Defect Checksheets, reports/exports, and Audit Trail |
+| **B2B Customer** (`B2B_CUSTOMER`) | Multi-store (`/customer`) | Browse active stores and place/track wholesale orders from one account |
+| **Supplier** (`SUPPLIER`) | Vendor-scoped (`/supplier`) | View assigned Purchase Orders and submit shipment dispatch notices (no direct stock balance access) |
+| **Custom Roles** (`CUSTOM`) | Store-scoped | Admin-defined permission bundles dynamically enforced across UI and APIs |
 
 ---
 
@@ -147,22 +153,27 @@ StockFlow is packaged as a standalone installable PWA using Next.js App Router m
 
 ---
 
-## Documentation Index (`README.md`, `SECURITY.md` + `14` files in `docs/`)
-
-0. [PWA_IMPLEMENTATION_REPORT.md](PWA_IMPLEMENTATION_REPORT.md) — StockFlow branding, `login-05`, manifest, SW strategy, install UX, and verification report
+## Documentation Index (`README.md`, `SECURITY.md` + `docs/`)
 
 1. [README.md](README.md) — Project overview, setup, deployment, and documentation map
 2. [SECURITY.md](SECURITY.md) — Security architecture, demo gating, headers, rate limiting, and vulnerability policy
-2. [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md) — Academic context, Q13 scope, and evaluation summary
-3. [docs/SRS.md](docs/SRS.md) — Formal Software Requirements Specification & RBAC matrix
-4. [docs/REQUIREMENTS_REGISTER.md](docs/REQUIREMENTS_REGISTER.md) — Traceable functional and non-functional requirements register
-5. [docs/ASSUMPTIONS_AND_DECISIONS.md](docs/ASSUMPTIONS_AND_DECISIONS.md) — Approved architectural decisions (`DEC-01`–`DEC-22`) & external clarifications (`EXT-01`)
-6. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — System architecture, concurrency, Q13 engine, exports & TQM hub
-7. [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) — ER diagram, 3NF entities, indexes, and constraints
-8. [docs/STAKEHOLDER_ANALYSIS.md](docs/STAKEHOLDER_ANALYSIS.md) — Role profiles, power/interest map, and module matrix
-9. [docs/WORKFLOWS.md](docs/WORKFLOWS.md) — End-to-end operational, approval, transfer, export & TQM workflows
-10. [docs/PERFORMANCE_BENCHMARKS.md](docs/PERFORMANCE_BENCHMARKS.md) — Verified `1K`/`10K`/`25K` benchmark methodology & real Neon latency measurements
-11. [docs/TQM_ANALYSIS.md](docs/TQM_ANALYSIS.md) — VOC/CTQ, HOQ, SIPOC, FMEA, Pareto/Fishbone, and PDCA analysis
+3. [PWA_IMPLEMENTATION_REPORT.md](PWA_IMPLEMENTATION_REPORT.md) — StockFlow branding, `login-05`, manifest, SW strategy, install UX, and verification
+4. [STOCKFLOW_M14_5_FINAL_VERIFICATION.md](STOCKFLOW_M14_5_FINAL_VERIFICATION.md) — Multi-tenant isolation & composite constraint verification
+5. [STOCKFLOW_ENVIRONMENT_SEPARATION_REPORT.md](STOCKFLOW_ENVIRONMENT_SEPARATION_REPORT.md) — Environment and Neon topology audit report
+6. [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md) — Academic context, Q13 scope, and evaluation summary
+7. [docs/SRS.md](docs/SRS.md) — Formal Software Requirements Specification & RBAC matrix
+8. [docs/REQUIREMENTS_REGISTER.md](docs/REQUIREMENTS_REGISTER.md) — Traceable functional and non-functional requirements register
+9. [docs/ASSUMPTIONS_AND_DECISIONS.md](docs/ASSUMPTIONS_AND_DECISIONS.md) — Approved architectural decisions (`DEC-01`–`DEC-22`) & clarifications
+10. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — System architecture, concurrency, Q13 engine, exports & TQM hub
+11. [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) — ER diagram, 3NF entities, indexes, and constraints
+12. [docs/STAKEHOLDER_ANALYSIS.md](docs/STAKEHOLDER_ANALYSIS.md) — Multi-store role profiles, power/interest map, and module matrix
+13. [docs/WORKFLOWS.md](docs/WORKFLOWS.md) — End-to-end operational, approval, transfer, 3-way AP, export & TQM workflows
+14. [docs/PERFORMANCE_BENCHMARKS.md](docs/PERFORMANCE_BENCHMARKS.md) — Verified `1K`/`10K`/`25K` benchmark methodology & real Neon latency measurements
+15. [docs/TQM_ANALYSIS.md](docs/TQM_ANALYSIS.md) — VOC/CTQ, HOQ, SIPOC, FMEA, Pareto/Fishbone, and PDCA analysis
+16. [docs/STOCKFLOW_FINAL_QA_REPORT.md](docs/STOCKFLOW_FINAL_QA_REPORT.md) — Final QA report (`91/91` tests, `15/15` reconciliation, Preview QA)
+17. [docs/STOCKFLOW_SECURITY_AUDIT.md](docs/STOCKFLOW_SECURITY_AUDIT.md) — Security & multi-tenant isolation audit
+18. [docs/STOCKFLOW_DEPLOYMENT_READINESS.md](docs/STOCKFLOW_DEPLOYMENT_READINESS.md) — Deployment & release readiness checklist
+19. [docs/STOCKFLOW_FINAL_USER_GUIDE.md](docs/STOCKFLOW_FINAL_USER_GUIDE.md) — Final user & operations guide (`M0–M14.5`, `M5`, `M10`, `Q13`)
 12. [docs/USER_MANUAL.md](docs/USER_MANUAL.md) — Role-by-role operational user manual
 13. [docs/TEST_PLAN.md](docs/TEST_PLAN.md) — Automated and browser verification test matrix
 14. [docs/DEPLOYMENT_CHECKLIST.md](docs/DEPLOYMENT_CHECKLIST.md) — Vercel Preview/Production & Neon backup/PITR runbook

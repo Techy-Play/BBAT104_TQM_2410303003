@@ -8,7 +8,7 @@
 ## 1. Authentication & Role Sessions (`/login`)
 
 1. Navigate to `/login` (unauthenticated access to any protected route redirects automatically to `/login?callbackUrl=...` preserving the current host and port).
-2. During academic evaluation, four role-specific quick-fill buttons appear cleanly in the right-hand demonstration panel (**Admin**, **Inventory Manager**, **Purchase Manager**, and **Storekeeper**). Click **Use** on a role card to populate its email/password or enter credentials manually, then click **Sign In** (shows a `Verifying session...` spinner while authenticating).
+2. On Preview / local environments (`VERCEL_ENV !== "production"`), quick-fill academic demo buttons appear on `/login` covering the platform Super Admin, Store Admins (`SF-MAIN`, `TZ-001`), operational roles, Billing Cashier, TQM Auditor, B2B Customer, and Supplier accounts. In Production (`https://ihgst-portal.quest`), the demo panel is disabled and users sign in directly with assigned credentials.
 3. Click **Sign Out** at the bottom of the left sidebar (desktop) or inside the mobile menu drawer to revoke your browser session and return to `/login`.
 
 ---
@@ -47,6 +47,7 @@
 4. **Record Goods Receipt (`/receiving`)**: `STOREKEEPER` (or `ADMIN`) selects an approved/partially-received PO and enters `accepted`, `damaged`, `rejected`, and `excess` quantities (`accepted + damaged + rejected + excess === received`).
    - `accepted` quantities (up to remaining open PO quantity) post immediately to `StockBalance`, write `StockMovement(GRN_IN)`, and recalculate Global WAC.
    - Any `damaged`, `rejected`, or `excess` quantity enters **`DISCREPANCY_PENDING`** for verification by `INVENTORY_MANAGER` or `ADMIN` (not the GRN receiver). Undelivered ordered quantities stay open on `PARTIALLY_RECEIVED` POs.
+5. **Supplier Invoices & 3-Way AP Matching (`/purchases` → `3-Way Invoices & AP`)**: `PURCHASE_MANAGER` or `ADMIN` records vendor invoices against approved/received POs. StockFlow automatically compares PO ordered qty & unit cost, cumulative GRN accepted qty, and invoiced qty & unit cost. Exact matches become `MATCHED`; any variance triggers `VARIANCE_HOLD` requiring a different authorized `ADMIN` (`INVOICE_APPROVE`) to approve or reject with a reason before recording partial or full AP payments.
 
 ---
 
@@ -92,6 +93,27 @@
 
 ---
 
-## 11. Admin & Governance Console (`/admin` — `ADMIN` only)
+## 11. Admin & Governance Console (`/admin` — Store `ADMIN`)
 
-- Create/deactivate users, switch roles, reset passwords, revoke active JWT sessions via `tokenVersion`, configure thresholds (`currencyCode`, `currencySymbol`, `adjustmentQtyThreshold`, `adjustmentValueThreshold`, `issueQtyThreshold`, `issueValueThreshold`), and inspect `AuditLog` security events.
+- Create/deactivate store users, assign predefined or custom roles (`CustomRole`), reset passwords, revoke active JWT sessions via `tokenVersion`, configure per-store currency & approval thresholds (`adjustmentQtyThreshold`, `adjustmentValueThreshold`, `issueQtyThreshold`, `issueValueThreshold`), and filter/export the store `AuditLog` security trail.
+
+---
+
+## 12. Platform Administration (`/platform` — `SUPER_ADMIN`)
+
+- Create new independent stores with initial Store Admin provisioning, suspend or reactivate stores (immediately blocking suspended store users), and monitor platform-wide statistics without editing routine store inventory.
+
+---
+
+## 13. POS Billing, B2B Customer & Supplier Portals (`/pos`, `/customer`, `/supplier`)
+
+- **POS Billing (`/pos` — `BILLING_CASHIER` / `ADMIN`)**: Press `Ctrl+I` to quick-search active in-stock products (zero-stock items disabled), complete sales with GST and PDF receipts (`POS_SALE_OUT`), and process verified POS returns (`RETURN_IN`).
+- **B2B Customer Portal (`/customer` — `B2B_CUSTOMER` / managers)**: Wholesale buyers browse active stores and submit/track multi-store orders; managers approve (`CUSTOMER_ORDER_OUT`), reject with reason, or mark payment settled.
+- **Supplier Portal (`/supplier` — `SUPPLIER`)**: Vendors view assigned POs and submit advance dispatch tracking without directly altering warehouse stock.
+
+---
+
+## 14. Notification Bell & Notification Centre (`/notifications`)
+
+- Click the header **Bell** icon to view unread role- and store-scoped workflow alerts (low stock, PR/PO approvals, GRN discrepancies, 3-way invoice holds, B2B orders, dispatches).
+- Click **Open Notification Centre** (`/notifications`) to search alerts, filter by read status or category, paginate history, mark items read, or clear read alerts.
