@@ -17,14 +17,14 @@ const PUBLIC_PATHS = [
 ];
 
 export default auth((req) => {
-  const { pathname, search } = req.nextUrl;
+  const { pathname, search, searchParams } = req.nextUrl;
 
   if (
     PUBLIC_PATHS.some((prefix) => pathname.startsWith(prefix)) ||
     pathname.startsWith("/_next") ||
     pathname === "/favicon.ico"
   ) {
-    if (pathname === "/login" && req.auth?.user) {
+    if (pathname === "/login" && req.auth?.user && !searchParams.get("reason")) {
       return NextResponse.redirect(buildSameOriginRedirectUrl(req, "/"));
     }
     return NextResponse.next();

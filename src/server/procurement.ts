@@ -665,6 +665,12 @@ export async function createGoodsReceiptOp(
         });
       }
 
+      // Close open external vendor dispatch alerts for this PO once internal GRN verification is recorded
+      await tx.supplierDispatch.updateMany({
+        where: { poId: po.id, status: "SUBMITTED" },
+        data: { status: "RECEIVED_BY_WAREHOUSE" },
+      });
+
       await tx.auditLog.create({
         data: {
           entityType: "GoodsReceipt",

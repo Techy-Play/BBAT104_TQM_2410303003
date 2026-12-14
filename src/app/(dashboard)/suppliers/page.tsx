@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
+import { ForbiddenCard } from "@/components/forbidden-card";
 import { SuppliersWorkspace, type SupplierRow } from "@/components/suppliers-workspace";
-import { AuthError, requireAuth } from "@/lib/auth";
+import { AuthError, ForbiddenError, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 
@@ -11,7 +12,8 @@ export default async function SuppliersPage() {
   try {
     actor = await requireAuth(PERMISSIONS.SUPPLIER_VIEW, { resource: "PAGE /suppliers" });
   } catch (error) {
-    if (error instanceof AuthError) redirect("/login");
+    if (error instanceof AuthError) redirect("/api/auth/session-reset");
+    if (error instanceof ForbiddenError) return <ForbiddenCard message={error.message} />;
     throw error;
   }
 
@@ -75,6 +77,7 @@ export default async function SuppliersPage() {
   return (
     <SuppliersWorkspace
       userRole={actor.role}
+      permissions={actor.permissions}
       currencySymbol={settings?.currencySymbol ?? "₹"}
       initialSuppliers={initialSuppliers}
     />

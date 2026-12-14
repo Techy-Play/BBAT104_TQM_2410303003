@@ -9,9 +9,10 @@ export async function POST(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    const actor = await requireAuth(PERMISSIONS.ADJUSTMENT_APPROVE_NORMAL, {
-      resource: "POST /api/inventory/adjustments/[id]/resolve",
-    });
+    const actor = await requireAuth(
+      [PERMISSIONS.ADJUSTMENT_APPROVE_NORMAL, PERMISSIONS.ADJUSTMENT_APPROVE_HIGH],
+      { resource: "POST /api/inventory/adjustments/[id]/resolve" },
+    );
 
     const { id } = await context.params;
     const body = await request.json();

@@ -154,16 +154,16 @@ export function LoginForm({
                   htmlFor="email"
                   className="text-xs font-medium text-[var(--foreground)]"
                 >
-                  Work Email
+                  Username or Work Email
                 </FieldLabel>
                 <div className="relative">
                   <Mail className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[var(--muted-foreground)]" />
                   <Input
                     id="email"
                     name="email"
-                    type="email"
-                    autoComplete="email"
-                    placeholder="name@company.com"
+                    type="text"
+                    autoComplete="username"
+                    placeholder="mega3ac or name@stockflow.demo"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -231,33 +231,33 @@ export function LoginForm({
               <div>
                 <div className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-700 dark:text-amber-300">
                   <KeyRound className="h-3.5 w-3.5" />
-                  <span>Academic Demonstration Only — Dummy Credentials</span>
+                  <span>Academic Evaluation Only — Hidden in Production</span>
                 </div>
                 <h2 className="mt-3 text-base font-semibold text-[var(--foreground)]">
-                  Multi-User Demo Accounts (4 Roles)
+                  Multi-User Demo Accounts ({demoAccounts.length} Roles)
                 </h2>
                 <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                  All four accounts share the Neon PostgreSQL database for BBAT104 evaluations.
-                  Click any row&apos;s Use button to autofill the sign-in form.
+                  Each demo persona enforces isolated role-based dashboards, navigation, and server RBAC.
+                  Click <strong>Use</strong> to autofill the sign-in form.
                 </p>
               </div>
             </div>
 
-            <div className="mt-4 overflow-x-auto rounded-lg border border-[var(--border)]">
+            <div className="mt-4 max-h-[420px] overflow-x-auto overflow-y-auto rounded-lg border border-[var(--border)]">
               <table className="w-full border-collapse text-left text-xs">
                 <thead className="bg-[var(--muted)] text-[var(--muted-foreground)]">
                   <tr>
-                    <th className="px-3.5 py-2.5 font-semibold">Role &amp; Permissions</th>
-                    <th className="px-3.5 py-2.5 font-semibold">Email &amp; Password</th>
-                    <th className="px-3.5 py-2.5 text-right font-semibold">Fill</th>
+                    <th className="px-3.5 py-2.5 font-semibold">Stakeholder Role</th>
+                    <th className="px-3.5 py-2.5 font-semibold">Username &amp; Password</th>
+                    <th className="px-3.5 py-2.5 text-right font-semibold">Login</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border)]">
                   {demoAccounts.map((acc) => {
-                    const meta = ROLE_META[acc.role];
+                    const meta = ROLE_META[acc.role] ?? ROLE_META.CUSTOM;
                     return (
                       <tr
-                        key={acc.email}
+                        key={acc.username}
                         className="transition-colors hover:bg-[var(--accent)]"
                       >
                         <td className="px-3.5 py-3 align-top">
@@ -271,7 +271,10 @@ export function LoginForm({
                           </p>
                         </td>
                         <td className="px-3.5 py-3 align-top font-mono text-[11px] text-[var(--foreground)]">
-                          <div>{acc.email}</div>
+                          <div className="font-semibold">{acc.username}</div>
+                          <div className="text-[10px] text-[var(--muted-foreground)]">
+                            {acc.email}
+                          </div>
                           <div className="mt-0.5 text-[var(--muted-foreground)]">
                             {acc.password}
                           </div>
@@ -281,7 +284,7 @@ export function LoginForm({
                             type="button"
                             variant="outline"
                             size="sm"
-                            onClick={() => fillDemoAccount(acc.email, acc.password)}
+                            onClick={() => fillDemoAccount(acc.username, acc.password)}
                             className="h-7 border-[var(--border)] bg-[var(--secondary)] px-2.5 text-[11px] text-[var(--foreground)] hover:bg-[var(--accent)]"
                           >
                             Use

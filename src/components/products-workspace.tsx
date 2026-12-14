@@ -1,6 +1,7 @@
 "use client";
 
 import type { ProductStatus, ProductUnit, Role } from "@prisma/client";
+import { hasPermission, PERMISSIONS } from "@/lib/rbac";
 import {
   AlertTriangle,
   Bookmark,
@@ -87,6 +88,7 @@ interface ProductDetailMovement {
 
 interface ProductsWorkspaceProps {
   userRole: Role;
+  permissions?: string[];
   currencySymbol: string;
   categories: OptionItem[];
   suppliers: OptionItem[];
@@ -102,6 +104,7 @@ const inputCls =
 
 export function ProductsWorkspace({
   userRole,
+  permissions,
   currencySymbol,
   categories,
   suppliers,
@@ -112,7 +115,8 @@ export function ProductsWorkspace({
   initialPresets,
 }: ProductsWorkspaceProps) {
   const { pushToast } = useAppUi();
-  const canWrite = userRole === "ADMIN" || userRole === "INVENTORY_MANAGER";
+  const canWrite = hasPermission(userRole, PERMISSIONS.PRODUCT_WRITE, permissions);
+  const canDelete = hasPermission(userRole, PERMISSIONS.PRODUCT_DELETE, permissions);
   const activeSuppliers = suppliers.filter((s) => s.status === "ACTIVE");
 
   const [products, setProducts] = useState<ProductRow[]>(initialProducts);
@@ -1495,8 +1499,16 @@ export function ProductsWorkspace({
                   className={`mt-1 ${inputCls}`}
                 >
                   <option value="ACTIVE">ACTIVE</option>
-                  <option value="INACTIVE">INACTIVE (Blocks new issues)</option>
-                  <option value="DISCONTINUED">DISCONTINUED (Preserves history)</option>
+                  {(canDelete || editing.status === "INACTIVE") && (
+                    <option value="INACTIVE" disabled={!canDelete}>
+                      INACTIVE (Blocks new issues)
+                    </option>
+                  )}
+                  {(canDelete || editing.status === "DISCONTINUED") && (
+                    <option value="DISCONTINUED" disabled={!canDelete}>
+                      DISCONTINUED (Preserves history)
+                    </option>
+                  )}
                 </select>
               </div>
               <div>

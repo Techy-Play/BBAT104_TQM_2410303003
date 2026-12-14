@@ -1,9 +1,11 @@
 "use client";
 
 import type { Role } from "@prisma/client";
+import { hasPermission, PERMISSIONS } from "@/lib/rbac";
 import { ArrowRightCircle, Check, FileText, Plus, ShoppingCart, X } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useAppUi } from "@/components/providers";
+import { RejectReasonDialog } from "@/components/reject-reason-dialog";
 import { LoadingButton } from "@/components/ui/loading";
 
 interface OptionRef {
@@ -78,6 +80,7 @@ function makeKey(prefix: string) {
 export function PurchasesWorkspace({
   currentUserId,
   userRole,
+  permissions,
   currencySymbol,
   warehouses,
   activeSuppliers,
@@ -87,6 +90,7 @@ export function PurchasesWorkspace({
 }: {
   currentUserId: string;
   userRole: Role;
+  permissions?: string[];
   currencySymbol: string;
   warehouses: OptionRef[];
   activeSuppliers: OptionRef[];
@@ -97,10 +101,10 @@ export function PurchasesWorkspace({
   const { pushToast } = useAppUi();
   const [tab, setTab] = useState<"prs" | "pos">("prs");
 
-  const canCreatePr = true; // All 4 roles have PR_CREATE
-  const canApprovePr = userRole === "ADMIN" || userRole === "PURCHASE_MANAGER";
-  const canCreatePo = userRole === "ADMIN" || userRole === "PURCHASE_MANAGER";
-  const canApprovePo = userRole === "ADMIN";
+  const canCreatePr = hasPermission(userRole, PERMISSIONS.PR_CREATE, permissions);
+  const canApprovePr = hasPermission(userRole, PERMISSIONS.PR_APPROVE, permissions);
+  const canCreatePo = hasPermission(userRole, PERMISSIONS.PO_CREATE, permissions);
+  const canApprovePo = hasPermission(userRole, PERMISSIONS.PO_APPROVE, permissions);
 
   const [prs, setPrs] = useState<PrRow[]>(initialPrs);
   const [pos, setPos] = useState<PoRow[]>(initialPos);
@@ -125,6 +129,11 @@ export function PurchasesWorkspace({
   const [poKey, setPoKey] = useState(() => makeKey("po"));
   const [creatingPo, setCreatingPo] = useState(false);
   const [busyDocId, setBusyDocId] = useState<string | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<{
+    kind: "PR" | "PO";
+    id: string;
+    label: string;
+  } | null>(null);
 
   const reloadAll = useCallback(async () => {
     const [prRes, poRes] = await Promise.all([
@@ -169,18 +178,26 @@ export function PurchasesWorkspace({
     }
   }
 
-  async function handleResolvePr(id: string, decision: "APPROVE" | "REJECT") {
+  async function handleResolvePr(
+    id: string,
+    decision: "APPROVE" | "REJECT",
+    rejectionReason?: string,
+  ): Promise<string | null> {
     setBusyDocId(id);
     try {
       const res = await fetch(`/api/purchases/requests/${id}/resolve`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decision }),
+        body: JSON.stringify(
+          decision === "REJECT" ? { decision, rejectionReason } : { decision },
+        ),
       });
       const data = await res.json();
       if (!res.ok) {
-        pushToast({ type: "error", title: "PR action rejected", message: data.error });
-        return;
+        const msg =
+          data.details?.rejectionReason?.[0] ?? data.error ?? "Failed to update PR.";
+        pushToast({ type: "error", title: "PR action rejected", message: msg });
+        return msg;
       }
       pushToast({
         type: "success",
@@ -188,6 +205,7 @@ export function PurchasesWorkspace({
         message: data.purchaseRequest.prNumber,
       });
       await reloadAll();
+      return null;
     } finally {
       setBusyDocId(null);
     }
@@ -259,18 +277,26 @@ export function PurchasesWorkspace({
     }
   }
 
-  async function handleResolvePo(id: string, decision: "APPROVE" | "REJECT") {
+  async function handleResolvePo(
+    id: string,
+    decision: "APPROVE" | "REJECT",
+    rejectionReason?: string,
+  ): Promise<string | null> {
     setBusyDocId(id);
     try {
       const res = await fetch(`/api/purchases/orders/${id}/resolve`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decision }),
+        body: JSON.stringify(
+          decision === "REJECT" ? { decision, rejectionReason } : { decision },
+        ),
       });
       const data = await res.json();
       if (!res.ok) {
-        pushToast({ type: "error", title: "PO action rejected", message: data.error });
-        return;
+        const msg =
+          data.details?.rejectionReason?.[0] ?? data.error ?? "Failed to update PO.";
+        pushToast({ type: "error", title: "PO action rejected", message: msg });
+        return msg;
       }
       pushToast({
         type: "success",
@@ -278,6 +304,7 @@ export function PurchasesWorkspace({
         message: data.purchaseOrder.poNumber,
       });
       await reloadAll();
+      return null;
     } finally {
       setBusyDocId(null);
     }
@@ -470,7 +497,9 @@ export function PurchasesWorkspace({
                                   type="button"
                                   loading={busyDocId === pr.id}
                                   loadingText="..."
-                                  onClick={() => void handleResolvePr(pr.id, "REJECT")}
+                                  onClick={() =>
+                                    setRejectTarget({ kind: "PR", id: pr.id, label: pr.prNumber })
+                                  }
                                   className="rounded bg-rose-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
                                 >
                                   <X className="h-3 w-3" /> Reject
@@ -708,7 +737,9 @@ export function PurchasesWorkspace({
                                     type="button"
                                     loading={busyDocId === po.id}
                                     loadingText="..."
-                                    onClick={() => void handleResolvePo(po.id, "REJECT")}
+                                    onClick={() =>
+                                      setRejectTarget({ kind: "PO", id: po.id, label: po.poNumber })
+                                    }
                                     className="rounded bg-rose-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
                                   >
                                     Cancel
@@ -737,6 +768,28 @@ export function PurchasesWorkspace({
           </div>
         </div>
       )}
+
+      <RejectReasonDialog
+        open={rejectTarget !== null}
+        title={
+          rejectTarget?.kind === "PO"
+            ? `Cancel Purchase Order ${rejectTarget.label}`
+            : `Reject Purchase Request ${rejectTarget?.label ?? ""}`
+        }
+        subtitle="Provide a clear rejection reason for the procurement audit trail."
+        confirmLabel={rejectTarget?.kind === "PO" ? "Confirm PO Cancellation" : "Confirm PR Rejection"}
+        loading={rejectTarget !== null && busyDocId === rejectTarget.id}
+        onClose={() => setRejectTarget(null)}
+        onConfirm={async (reason) => {
+          if (!rejectTarget) return null;
+          const err =
+            rejectTarget.kind === "PR"
+              ? await handleResolvePr(rejectTarget.id, "REJECT", reason)
+              : await handleResolvePo(rejectTarget.id, "REJECT", reason);
+          if (!err) setRejectTarget(null);
+          return err;
+        }}
+      />
     </div>
   );
 }

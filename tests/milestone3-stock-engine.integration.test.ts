@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { SelfApprovalError } from "@/lib/rbac";
+import { findDemoUserOrThrow } from "./helpers/demo-users";
 import { ValidationError } from "@/lib/validations";
 import {
   createMaterialIssueOp,
@@ -37,9 +38,9 @@ describe("Milestone 3 Phase 3B — Atomic Stock Engine, Concurrency & Reconcilia
 
   beforeAll(async () => {
     const [admin, im, sk, cat, sup, whMain, whNorth] = await Promise.all([
-      prisma.user.findUniqueOrThrow({ where: { email: "admin@stockflow.demo" } }),
-      prisma.user.findUniqueOrThrow({ where: { email: "inventory@stockflow.demo" } }),
-      prisma.user.findUniqueOrThrow({ where: { email: "storekeeper@stockflow.demo" } }),
+      findDemoUserOrThrow("ADMIN"),
+      findDemoUserOrThrow("INVENTORY_MANAGER"),
+      findDemoUserOrThrow("STOREKEEPER"),
       prisma.category.findFirstOrThrow(),
       prisma.supplier.findFirstOrThrow(),
       prisma.warehouse.findUniqueOrThrow({ where: { code: "WH-MAIN" } }),

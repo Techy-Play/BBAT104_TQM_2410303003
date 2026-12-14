@@ -4,14 +4,17 @@ import type { Role } from "@prisma/client";
 import {
   ArrowLeftRight,
   Building2,
+  CreditCard,
   FileBarChart2,
   Gauge,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Moon,
   Package,
   PackageCheck,
   ShieldCheck,
+  ShoppingBag,
   ShoppingCart,
   Sparkles,
   Sun,
@@ -51,14 +54,19 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { ROLE_META } from "@/lib/rbac";
+import { PERMISSIONS, ROLE_META } from "@/lib/rbac";
 
 interface AppShellProps {
   user: {
     id: string;
     name: string;
     email: string;
+    username?: string | null;
     role: Role;
+    roleLabel: string;
+    defaultRoute: string;
+    permissions: string[];
+    mustChangePassword?: boolean;
   };
   children: React.ReactNode;
 }
@@ -86,7 +94,9 @@ function AppSidebarInner({
 }) {
   const { state, isMobile, setOpenMobile } = useSidebar();
   const isCollapsed = !isMobile && state === "collapsed";
-  const roleMeta = ROLE_META[user.role];
+  const roleMeta = ROLE_META[user.role] ?? ROLE_META.CUSTOM;
+  const permSet = new Set(user.permissions);
+  const can = (...perms: string[]) => perms.some((p) => permSet.has(p));
 
   const navGroups: NavGroupSpec[] = [
     {
@@ -96,7 +106,30 @@ function AppSidebarInner({
           label: "Dashboard",
           href: "/",
           icon: LayoutDashboard,
-          visible: true,
+          visible: can(PERMISSIONS.DASHBOARD_VIEW),
+        },
+      ],
+    },
+    {
+      label: "Sales & Portals",
+      items: [
+        {
+          label: "POS Billing",
+          href: "/pos",
+          icon: CreditCard,
+          visible: can(PERMISSIONS.POS_ACCESS, PERMISSIONS.POS_HISTORY_VIEW),
+        },
+        {
+          label: "B2B Customer Portal",
+          href: "/customer",
+          icon: ShoppingBag,
+          visible: can(PERMISSIONS.CUSTOMER_PORTAL_VIEW, PERMISSIONS.CUSTOMER_ORDER_MANAGE),
+        },
+        {
+          label: "Supplier Portal",
+          href: "/supplier",
+          icon: Truck,
+          visible: can(PERMISSIONS.SUPPLIER_PORTAL_VIEW),
         },
       ],
     },
@@ -107,25 +140,35 @@ function AppSidebarInner({
           label: "Products & Catalog",
           href: "/products",
           icon: Package,
-          visible: true,
+          visible: can(PERMISSIONS.PRODUCT_VIEW),
         },
         {
           label: "Suppliers",
           href: "/suppliers",
           icon: Truck,
-          visible: true,
+          visible: can(PERMISSIONS.SUPPLIER_VIEW),
         },
         {
           label: "Inventory Ops & Ledger",
           href: "/inventory",
           icon: ArrowLeftRight,
-          visible: true,
+          visible: can(
+            PERMISSIONS.INVENTORY_VIEW,
+            PERMISSIONS.ISSUE_CREATE,
+            PERMISSIONS.RETURN_CREATE,
+            PERMISSIONS.ADJUSTMENT_REQUEST,
+          ),
         },
         {
           label: "Warehouses & Transfers",
           href: "/warehouses",
           icon: Building2,
-          visible: true,
+          visible: can(
+            PERMISSIONS.INVENTORY_VIEW,
+            PERMISSIONS.TRANSFER_REQUEST,
+            PERMISSIONS.TRANSFER_APPROVE,
+            PERMISSIONS.TRANSFER_DISPATCH_RECEIVE,
+          ),
         },
       ],
     },
@@ -136,41 +179,52 @@ function AppSidebarInner({
           label: "Purchases (PR / PO)",
           href: "/purchases",
           icon: ShoppingCart,
-          visible: true,
+          visible: can(
+            PERMISSIONS.PURCHASING_VIEW,
+            PERMISSIONS.PR_CREATE,
+            PERMISSIONS.PR_APPROVE,
+            PERMISSIONS.PO_CREATE,
+            PERMISSIONS.PO_APPROVE,
+          ),
         },
         {
           label: "Goods Receiving (GRN)",
           href: "/receiving",
           icon: PackageCheck,
-          visible: true,
+          visible: can(
+            PERMISSIONS.GRN_RECEIVE,
+            PERMISSIONS.GRN_VERIFY_DISCREPANCY,
+            PERMISSIONS.INVENTORY_VIEW,
+          ),
+        },
+        {
+          label: "Vendor Dispatches",
+          href: "/supplier",
+          icon: Truck,
+          visible: can(PERMISSIONS.PURCHASING_VIEW) && !can(PERMISSIONS.SUPPLIER_PORTAL_VIEW),
         },
       ],
     },
     {
-      label: "Analytics",
+      label: "Analytics & Quality",
       items: [
         {
           label: "Q13 Benchmarks",
           href: "/benchmarks",
           icon: Gauge,
-          visible: true,
+          visible: can(PERMISSIONS.SEARCH_AND_BENCHMARK),
         },
         {
           label: "Reports & Exports",
           href: "/reports",
           icon: FileBarChart2,
-          visible: true,
+          visible: can(PERMISSIONS.REPORTS_VIEW),
         },
-      ],
-    },
-    {
-      label: "Quality Management",
-      items: [
         {
           label: "TQM Quality Hub",
           href: "/tqm",
           icon: Sparkles,
-          visible: true,
+          visible: can(PERMISSIONS.TQM_VIEW),
         },
       ],
     },
@@ -178,10 +232,17 @@ function AppSidebarInner({
       label: "Administration",
       items: [
         {
-          label: "Admin & RBAC",
+          label: can(PERMISSIONS.ADMIN_USERS_MANAGE, PERMISSIONS.ADMIN_ROLES_MANAGE)
+            ? "Users, Roles & RBAC"
+            : "Audit Logs & Compliance",
           href: "/admin",
           icon: ShieldCheck,
-          visible: user.role === "ADMIN",
+          visible: can(
+            PERMISSIONS.ADMIN_USERS_MANAGE,
+            PERMISSIONS.ADMIN_ROLES_MANAGE,
+            PERMISSIONS.ADMIN_SETTINGS_MANAGE,
+            PERMISSIONS.ADMIN_AUDIT_VIEW,
+          ),
         },
       ],
     },
@@ -192,20 +253,23 @@ function AppSidebarInner({
     }))
     .filter((group) => group.items.length > 0);
 
-  const initials = user.name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("") || "SF";
+  const initials =
+    user.name
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("") || "SF";
+
+  const homeHref = can(PERMISSIONS.DASHBOARD_VIEW) ? "/" : user.defaultRoute || "/";
 
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader className={isCollapsed ? "justify-center px-2" : "justify-between"}>
         <Link
-          href="/"
+          href={homeHref}
           aria-label={isCollapsed ? "StockFlow Home" : undefined}
           onClick={() => setOpenMobile(false)}
-          className="flex items-center gap-2.5 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sidebar-ring)] rounded-md"
+          className="flex items-center gap-2.5 overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sidebar-ring)]"
         >
           <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-cyan-500/35 bg-[#090909]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -243,7 +307,7 @@ function AppSidebarInner({
                       ? pathname === "/" || pathname === "/dashboard"
                       : pathname.startsWith(item.href);
                   return (
-                    <SidebarMenuItem key={item.href}>
+                    <SidebarMenuItem key={`${group.label}-${item.href}`}>
                       <SidebarMenuButton
                         asChild
                         isActive={active}
@@ -275,7 +339,7 @@ function AppSidebarInner({
               <TooltipTrigger asChild>
                 <div
                   tabIndex={0}
-                  aria-label={`${user.name} (${roleMeta.label})`}
+                  aria-label={`${user.name} (${user.roleLabel})`}
                   className="flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[11px] font-semibold text-[var(--foreground)]"
                 >
                   {initials}
@@ -284,7 +348,7 @@ function AppSidebarInner({
               <TooltipContent side="right">
                 <p className="font-semibold">{user.name}</p>
                 <p className="text-[11px] text-[var(--muted-foreground)]">
-                  {roleMeta.label} • {user.email}
+                  {user.roleLabel} · {user.username ?? user.email}
                 </p>
               </TooltipContent>
             </Tooltip>
@@ -314,12 +378,12 @@ function AppSidebarInner({
                 {user.name}
               </p>
               <p className="truncate text-[11px] text-[var(--muted-foreground)]">
-                {user.email}
+                {user.username ? `@${user.username}` : user.email}
               </p>
               <span
                 className={`mt-1.5 inline-block rounded px-2 py-0.5 text-[11px] font-medium ${roleMeta.badgeClass}`}
               >
-                {roleMeta.label}
+                {user.roleLabel}
               </span>
             </div>
             <LoadingButton
@@ -345,8 +409,16 @@ function AppSidebarInner({
 export function AppShell({ user, children }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { theme, toggleTheme } = useAppUi();
+  const { theme, toggleTheme, pushToast } = useAppUi();
   const [signingOut, setSigningOut] = useState(false);
+
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [savingPw, setSavingPw] = useState(false);
+
+  const canQuickSearch =
+    !user.mustChangePassword && user.permissions.includes(PERMISSIONS.SEARCH_AND_BENCHMARK);
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -356,6 +428,43 @@ export function AppShell({ user, children }: AppShellProps) {
       router.refresh();
     } finally {
       setSigningOut(false);
+    }
+  }
+
+  async function handlePasswordReset(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (newPassword !== confirmPassword) {
+      pushToast({
+        type: "error",
+        title: "Passwords do not match",
+        message: "New password and confirmation must match.",
+      });
+      return;
+    }
+    setSavingPw(true);
+    try {
+      const res = await fetch("/api/account/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        pushToast({ type: "error", title: "Could not change password", message: data.error });
+        return;
+      }
+      pushToast({
+        type: "success",
+        title: "Password updated",
+        message: "Please sign in with your new password.",
+      });
+      await signOut({ redirect: false });
+      router.push("/login?reason=session_updated");
+      router.refresh();
+    } catch {
+      pushToast({ type: "error", title: "Network error", message: "Password change failed." });
+    } finally {
+      setSavingPw(false);
     }
   }
 
@@ -383,12 +492,9 @@ export function AppShell({ user, children }: AppShellProps) {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            <QuickSearch />
+            {canQuickSearch && <QuickSearch />}
             <InstallPwaButton variant="header" />
             <ConnectivityBadge />
-            <span className="hidden rounded-md border border-[var(--border)] bg-[var(--secondary)] px-2.5 py-1 text-[11px] font-medium text-[var(--muted-foreground)] lg:inline-flex">
-              Q13 Search &amp; Benchmark Ready
-            </span>
             <button
               type="button"
               onClick={toggleTheme}
@@ -402,7 +508,77 @@ export function AppShell({ user, children }: AppShellProps) {
 
         <PwaWorkspaceBanners />
 
-        <main className="min-w-0 flex-1 p-4 sm:p-6">{children}</main>
+        <main className="min-w-0 flex-1 p-4 sm:p-6">
+          {user.mustChangePassword ? (
+            <div className="mx-auto mt-8 max-w-md rounded-xl border border-amber-300 bg-[var(--card)] p-6 shadow-sm dark:border-amber-800">
+              <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300">
+                <KeyRound className="h-5 w-5" />
+                <h1 className="text-base font-semibold text-[var(--foreground)]">
+                  Mandatory Password Change Required
+                </h1>
+              </div>
+              <p className="mt-2 text-xs text-[var(--muted-foreground)]">
+                Your administrator required a password update on first login. Set a new personal
+                password before accessing StockFlow workflows.
+              </p>
+
+              <form onSubmit={handlePasswordReset} className="mt-5 space-y-3 text-xs">
+                <div>
+                  <label className="block font-medium">Current / Temporary Password</label>
+                  <input
+                    type="password"
+                    required
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--input)] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium">New Password (minimum 8 characters)</label>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--input)] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium">Confirm New Password</label>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--input)] px-3 py-2 text-sm"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleSignOut()}
+                    className="rounded-md border border-[var(--border)] px-3 py-2 text-xs font-medium hover:bg-[var(--accent)]"
+                  >
+                    Sign Out
+                  </button>
+                  <LoadingButton
+                    type="submit"
+                    loading={savingPw}
+                    loadingText="Updating Password..."
+                    className="rounded-md bg-[var(--primary)] px-4 py-2 text-xs font-medium text-[var(--primary-foreground)] hover:opacity-90"
+                  >
+                    Save Password &amp; Re-Authenticate
+                  </LoadingButton>
+                </div>
+              </form>
+            </div>
+          ) : (
+            children
+          )}
+        </main>
       </SidebarInset>
     </SidebarProvider>
   );

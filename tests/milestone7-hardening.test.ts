@@ -76,7 +76,8 @@ describe("Milestone 7.7 — Production Hardening Unit Tests (REL-03, REL-05, REL
         ),
       );
       expect(enabledHtml).toContain("Multi-User Demo Accounts");
-      expect(enabledHtml).toContain("admin@stockflow.demo");
+      expect(enabledHtml).toContain("mega3ac");
+      expect(enabledHtml).toContain("mega3ac@stockflow.demo");
     });
   });
 

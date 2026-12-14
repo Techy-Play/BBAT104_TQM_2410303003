@@ -1,6 +1,7 @@
 "use client";
 
 import type { AdjustmentType, Role } from "@prisma/client";
+import { hasPermission, PERMISSIONS } from "@/lib/rbac";
 import {
   ArrowLeftRight,
   CheckCircle2,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useAppUi } from "@/components/providers";
+import { RejectReasonDialog } from "@/components/reject-reason-dialog";
 import { LoadingButton } from "@/components/ui/loading";
 import { ResponsiveResizableSplit } from "@/components/ui/resizable";
 import type { ReconciliationSummary } from "@/server/reconciliation";
@@ -109,6 +111,7 @@ export interface LedgerRow {
 interface InventoryWorkspaceProps {
   currentUserId: string;
   userRole: Role;
+  permissions?: string[];
   currencySymbol: string;
   thresholds: {
     issueQtyThreshold: number;
@@ -134,6 +137,7 @@ function makeIdempotencyKey(prefix: string): string {
 export function InventoryWorkspace({
   currentUserId,
   userRole,
+  permissions,
   currencySymbol,
   thresholds,
   warehouses,
@@ -149,10 +153,14 @@ export function InventoryWorkspace({
   );
 
   const canIssueOrReturn =
-    userRole === "ADMIN" || userRole === "INVENTORY_MANAGER" || userRole === "STOREKEEPER";
+    hasPermission(userRole, PERMISSIONS.ISSUE_CREATE, permissions) ||
+    hasPermission(userRole, PERMISSIONS.RETURN_CREATE, permissions) ||
+    hasPermission(userRole, PERMISSIONS.ADJUSTMENT_REQUEST, permissions);
   const canApproveIssueOrNormalAdj =
-    userRole === "ADMIN" || userRole === "INVENTORY_MANAGER";
-  const canReconcile = userRole === "ADMIN" || userRole === "INVENTORY_MANAGER";
+    hasPermission(userRole, PERMISSIONS.ISSUE_APPROVE, permissions) ||
+    hasPermission(userRole, PERMISSIONS.ADJUSTMENT_APPROVE_NORMAL, permissions);
+  const canApproveHighAdj = hasPermission(userRole, PERMISSIONS.ADJUSTMENT_APPROVE_HIGH, permissions);
+  const canReconcile = hasPermission(userRole, PERMISSIONS.RECONCILE_RUN, permissions);
 
   const activeProducts = products.filter((p) => p.status === "ACTIVE");
 
@@ -166,6 +174,7 @@ export function InventoryWorkspace({
   const [rejectTargetIssue, setRejectTargetIssue] = useState<IssueRow | null>(null);
   const [rejectReasonText, setRejectReasonText] = useState("");
   const [rejectReasonError, setRejectReasonError] = useState<string | null>(null);
+  const [rejectTargetAdj, setRejectTargetAdj] = useState<AdjustmentRow | null>(null);
 
   // Issue form
   const [issueWhId, setIssueWhId] = useState(warehouses[0]?.id ?? "");
@@ -446,18 +455,26 @@ export function InventoryWorkspace({
     }
   }
 
-  async function handleResolveAdjustment(id: string, decision: "APPROVE" | "REJECT") {
+  async function handleResolveAdjustment(
+    id: string,
+    decision: "APPROVE" | "REJECT",
+    rejectionReason?: string,
+  ): Promise<string | null> {
     setBusyActionId(id);
     try {
       const res = await fetch(`/api/inventory/adjustments/${id}/resolve`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decision }),
+        body: JSON.stringify(
+          decision === "REJECT" ? { decision, rejectionReason } : { decision },
+        ),
       });
       const data = await res.json();
       if (!res.ok) {
-        pushToast({ type: "error", title: "Action rejected", message: data.error });
-        return;
+        const msg =
+          data.details?.rejectionReason?.[0] ?? data.error ?? "Failed to update adjustment.";
+        pushToast({ type: "error", title: "Action rejected", message: msg });
+        return msg;
       }
       pushToast({
         type: "success",
@@ -465,6 +482,7 @@ export function InventoryWorkspace({
         message: data.adjustment.adjNumber,
       });
       await reloadAll();
+      return null;
     } finally {
       setBusyActionId(null);
     }
@@ -1047,7 +1065,7 @@ export function InventoryWorkspace({
                   ) : (
                     adjustments.map((adj) => {
                       const roleAllowed = adj.requiresAdminApproval
-                        ? userRole === "ADMIN"
+                        ? canApproveHighAdj
                         : canApproveIssueOrNormalAdj;
                       const canResolve =
                         adj.status === "PENDING" &&
@@ -1107,7 +1125,7 @@ export function InventoryWorkspace({
                                     type="button"
                                     loading={busyActionId === adj.id}
                                     loadingText="..."
-                                    onClick={() => void handleResolveAdjustment(adj.id, "REJECT")}
+                                    onClick={() => setRejectTargetAdj(adj)}
                                     className="rounded bg-rose-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
                                   >
                                     Reject
@@ -1398,6 +1416,25 @@ export function InventoryWorkspace({
           </form>
         </div>
       )}
+
+      <RejectReasonDialog
+        open={rejectTargetAdj !== null}
+        title={`Reject Adjustment ${rejectTargetAdj?.adjNumber ?? ""}`}
+        subtitle={
+          rejectTargetAdj
+            ? `${rejectTargetAdj.product.sku} (${rejectTargetAdj.type} ${rejectTargetAdj.quantity}) in ${rejectTargetAdj.warehouse.code}`
+            : undefined
+        }
+        confirmLabel="Confirm Rejection"
+        loading={rejectTargetAdj !== null && busyActionId === rejectTargetAdj.id}
+        onClose={() => setRejectTargetAdj(null)}
+        onConfirm={async (reason) => {
+          if (!rejectTargetAdj) return null;
+          const err = await handleResolveAdjustment(rejectTargetAdj.id, "REJECT", reason);
+          if (!err) setRejectTargetAdj(null);
+          return err;
+        }}
+      />
     </div>
   );
 }

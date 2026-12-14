@@ -1,10 +1,11 @@
 import { redirect } from "next/navigation";
+import { ForbiddenCard } from "@/components/forbidden-card";
 import {
   PurchasesWorkspace,
   type PoRow,
   type PrRow,
 } from "@/components/purchases-workspace";
-import { AuthError, requireAuth } from "@/lib/auth";
+import { AuthError, ForbiddenError, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 
@@ -13,11 +14,19 @@ export const dynamic = "force-dynamic";
 export default async function PurchasesPage() {
   let actor;
   try {
-    actor = await requireAuth(PERMISSIONS.PRODUCT_VIEW, {
-      resource: "PAGE /purchases",
-    });
+    actor = await requireAuth(
+      [
+        PERMISSIONS.PURCHASING_VIEW,
+        PERMISSIONS.PR_CREATE,
+        PERMISSIONS.PR_APPROVE,
+        PERMISSIONS.PO_CREATE,
+        PERMISSIONS.PO_APPROVE,
+      ],
+      { resource: "PAGE /purchases" },
+    );
   } catch (error) {
-    if (error instanceof AuthError) redirect("/login");
+    if (error instanceof AuthError) redirect("/api/auth/session-reset");
+    if (error instanceof ForbiddenError) return <ForbiddenCard message={error.message} />;
     throw error;
   }
 
@@ -124,6 +133,7 @@ export default async function PurchasesPage() {
     <PurchasesWorkspace
       currentUserId={actor.id}
       userRole={actor.role}
+      permissions={actor.permissions}
       currencySymbol={settings?.currencySymbol ?? "₹"}
       warehouses={warehouses}
       activeSuppliers={activeSuppliers}

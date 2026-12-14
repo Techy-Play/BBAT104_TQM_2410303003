@@ -1,10 +1,15 @@
+import { Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { PERMISSIONS } from "@/lib/rbac";
 import { createUserSchema, handleApiError, jsonError } from "@/lib/validations";
+import { ensureSystemRolesSynced } from "@/server/rbac-service";
+import { runReliableTransaction } from "@/server/db-tx";
+
+const VALID_ROLE_ENUMS = new Set<string>(Object.values(Role));
 
 export async function GET() {
   try {
@@ -15,12 +20,20 @@ export async function GET() {
       select: {
         id: true,
         email: true,
+        username: true,
         name: true,
+        department: true,
         role: true,
+        customRoleId: true,
+        supplierId: true,
         isActive: true,
+        mustChangePassword: true,
         tokenVersion: true,
+        lastLoginAt: true,
         createdAt: true,
         updatedAt: true,
+        customRole: { select: { id: true, name: true, code: true, isActive: true } },
+        supplier: { select: { id: true, name: true, code: true } },
       },
     });
 
@@ -36,42 +49,109 @@ export async function POST(request: Request) {
       resource: "POST /api/admin/users",
     });
 
-    const limit = checkRateLimit(`admin-user-create:${actor.id}`, 20, 60 * 1000);
+    const ipAddress = getClientIp(request.headers);
+    const limit = await checkDistributedRateLimit(`admin-user-create:${actor.id}`, 20, 60 * 1000);
     if (!limit.allowed) {
       return jsonError("Too many user creation requests. Please try again shortly.", 429);
     }
 
+    await ensureSystemRolesSynced();
+
     const body = await request.json();
     const parsed = createUserSchema.parse(body);
 
-    const existing = await prisma.user.findUnique({
+    const dupEmail = await prisma.user.findUnique({
       where: { email: parsed.email },
       select: { id: true },
     });
-    if (existing) {
+    if (dupEmail) {
       return jsonError("A user with this email already exists.", 409);
+    }
+
+    if (parsed.username) {
+      const dupUsername = await prisma.user.findUnique({
+        where: { username: parsed.username },
+        select: { id: true },
+      });
+      if (dupUsername) {
+        return jsonError(`Username "${parsed.username}" is already taken.`, 409);
+      }
+    }
+
+    let resolvedRole: Role = parsed.role;
+    let resolvedCustomRoleId: string | null = null;
+
+    if (parsed.customRoleId) {
+      const targetRole = await prisma.customRole.findUnique({
+        where: { id: parsed.customRoleId },
+        select: { id: true, code: true, name: true, isActive: true },
+      });
+      if (!targetRole) {
+        return jsonError("Selected role was not found.", 404);
+      }
+      if (!targetRole.isActive) {
+        return jsonError(`Role "${targetRole.name}" is inactive and cannot be assigned.`, 400);
+      }
+      resolvedCustomRoleId = targetRole.id;
+      resolvedRole = VALID_ROLE_ENUMS.has(targetRole.code)
+        ? (targetRole.code as Role)
+        : "CUSTOM";
+    } else {
+      const matchedSystemRole = await prisma.customRole.findUnique({
+        where: { code: parsed.role },
+        select: { id: true, isActive: true },
+      });
+      if (matchedSystemRole) {
+        if (!matchedSystemRole.isActive) {
+          return jsonError("Selected role is inactive.", 400);
+        }
+        resolvedCustomRoleId = matchedSystemRole.id;
+      }
+    }
+
+    if (resolvedRole === "SUPPLIER" && parsed.supplierId) {
+      const sup = await prisma.supplier.findUnique({
+        where: { id: parsed.supplierId },
+        select: { id: true },
+      });
+      if (!sup) {
+        return jsonError("Linked supplier not found.", 404);
+      }
     }
 
     const passwordHash = await bcrypt.hash(parsed.password, 10);
 
-    const created = await prisma.$transaction(async (tx) => {
+    const created = await runReliableTransaction(async (tx) => {
       const user = await tx.user.create({
         data: {
           name: parsed.name,
           email: parsed.email,
+          username: parsed.username ?? null,
+          department: parsed.department ?? null,
           passwordHash,
-          role: parsed.role,
+          role: resolvedRole,
+          customRoleId: resolvedCustomRoleId,
+          supplierId: parsed.supplierId ?? null,
           isActive: parsed.isActive,
+          mustChangePassword: parsed.mustChangePassword,
           tokenVersion: 1,
         },
         select: {
           id: true,
           email: true,
+          username: true,
           name: true,
+          department: true,
           role: true,
+          customRoleId: true,
+          supplierId: true,
           isActive: true,
+          mustChangePassword: true,
           tokenVersion: true,
+          lastLoginAt: true,
           createdAt: true,
+          customRole: { select: { id: true, name: true, code: true, isActive: true } },
+          supplier: { select: { id: true, name: true, code: true } },
         },
       });
 
@@ -81,12 +161,17 @@ export async function POST(request: Request) {
           entityId: user.id,
           action: "USER_CREATE",
           actorId: actor.id,
-          reason: `Created user ${user.email} with role ${user.role}`,
+          ipAddress,
+          reason: `Created user ${user.email} (${user.customRole?.name ?? user.role})`,
           afterJson: {
             email: user.email,
+            username: user.username,
             name: user.name,
+            department: user.department,
             role: user.role,
+            customRoleId: user.customRoleId,
             isActive: user.isActive,
+            mustChangePassword: user.mustChangePassword,
           },
         },
       });

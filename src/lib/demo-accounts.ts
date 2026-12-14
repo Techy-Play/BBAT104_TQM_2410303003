@@ -1,45 +1,112 @@
 import type { Role } from "@prisma/client";
 
 export interface DemoAccountSpec {
+  username: string;
   email: string;
   password: string;
   name: string;
   role: Role;
+  department: string;
+  landingRoute: string;
+  supplierCode?: string;
   purpose: string;
+  isPrimaryDemo: boolean;
 }
 
 /**
  * Demonstration-only dummy credentials for academic evaluation (BBAT104 TQM).
- * Do not use these credentials in production deployments.
+ * Six required stakeholder personas plus Purchase Manager & Storekeeper accounts.
+ * Must NEVER be exposed in Vercel Production (`VERCEL_ENV === "production"`).
  */
 export const DEMO_ACCOUNTS: readonly DemoAccountSpec[] = [
   {
-    email: "admin@stockflow.demo",
+    username: "mega3ac",
+    email: "mega3ac@stockflow.demo",
     password: "AdminDemo@2026",
-    name: "Aarav Sharma (Demo Admin)",
+    name: "Aarav Sharma (Store Administrator)",
     role: "ADMIN",
-    purpose: "Users, RBAC, threshold settings, PO approvals & audit logs",
+    department: "Store Governance",
+    landingRoute: "/",
+    purpose: "Complete store administration, users, custom roles, permissions & audit logs",
+    isPrimaryDemo: true,
   },
   {
-    email: "inventory@stockflow.demo",
+    username: "manager1",
+    email: "manager1@stockflow.demo",
     password: "InventoryDemo@2026",
-    name: "Priya Verma (Demo Inventory Manager)",
+    name: "Priya Verma (Inventory Manager)",
     role: "INVENTORY_MANAGER",
-    purpose: "Products, adjustment/transfer approvals & GRN verification",
+    department: "Inventory Control",
+    landingRoute: "/",
+    purpose: "Product catalog, stock records, GRN verification, adjustments & reconciliation",
+    isPrimaryDemo: true,
   },
   {
+    username: "cashier1",
+    email: "cashier1@stockflow.demo",
+    password: "CashierDemo@2026",
+    name: "Kabir Rawat (Billing Cashier)",
+    role: "BILLING_CASHIER",
+    department: "POS Counter",
+    landingRoute: "/pos",
+    purpose: "Walk-in & online POS billing, live stock validation & own sales receipts",
+    isPrimaryDemo: true,
+  },
+  {
+    username: "auditor1",
+    email: "auditor1@stockflow.demo",
+    password: "AuditorDemo@2026",
+    name: "Meera Nair (TQM Auditor)",
+    role: "TQM_AUDITOR",
+    department: "Quality & Compliance",
+    landingRoute: "/tqm",
+    purpose: "Strict read-only inspection of stock movements, audit logs, TQM hub & reports",
+    isPrimaryDemo: true,
+  },
+  {
+    username: "client1",
+    email: "client1@stockflow.demo",
+    password: "ClientDemo@2026",
+    name: "Arjun Kapoor (B2B Customer)",
+    role: "B2B_CUSTOMER",
+    department: "External B2B Client",
+    landingRoute: "/customer",
+    purpose: "Isolated customer portal: check permitted stock, place orders & view own invoices",
+    isPrimaryDemo: true,
+  },
+  {
+    username: "vendor1",
+    email: "vendor1@stockflow.demo",
+    password: "VendorDemo@2026",
+    name: "Vikram Malhotra (Supplier)",
+    role: "SUPPLIER",
+    department: "Apex Industrial Supplies",
+    landingRoute: "/supplier",
+    supplierCode: "SUP-APEX",
+    purpose: "Isolated supplier portal: view assigned POs & submit dispatch notices only",
+    isPrimaryDemo: true,
+  },
+  {
+    username: "purchase1",
     email: "purchase@stockflow.demo",
     password: "PurchaseDemo@2026",
-    name: "Rohan Joshi (Demo Purchase Manager)",
+    name: "Rohan Joshi (Purchase Manager)",
     role: "PURCHASE_MANAGER",
-    purpose: "Suppliers, PR approvals & purchase order preparation",
+    department: "Procurement",
+    landingRoute: "/purchases",
+    purpose: "Suppliers directory, PR approvals, PO preparation & fulfillment tracking",
+    isPrimaryDemo: false,
   },
   {
+    username: "storekeeper1",
     email: "storekeeper@stockflow.demo",
     password: "StoreDemo@2026",
-    name: "Neha Bisht (Demo Storekeeper)",
+    name: "Neha Bisht (Storekeeper)",
     role: "STOREKEEPER",
-    purpose: "Physical GRN receiving, material issues, returns & transfers",
+    department: "Warehouse Floor",
+    landingRoute: "/receiving",
+    purpose: "Physical GRN receiving, material issues, returns & transfer dispatch/receipt",
+    isPrimaryDemo: false,
   },
 ];
 
@@ -57,12 +124,15 @@ export function isDemoPanelEnabled(
 }
 
 /**
- * Controls /login rendering of the 4 academic demo accounts:
- * Visible across all evaluation URLs (https://ihgst-portal.quest, Vercel Preview, and local)
- * unless explicitly disabled via ENABLE_DEMO_PANEL="false".
+ * Controls `/login` rendering of demo accounts:
+ * Shown in local development and Vercel Preview unless disabled via ENABLE_DEMO_PANEL="false".
+ * NEVER rendered in Vercel Production (`VERCEL_ENV === "production"`).
  */
 export function shouldRenderDemoPanel(
   env: Record<string, string | undefined> = process.env,
 ): boolean {
+  if (env.VERCEL_ENV === "production") {
+    return false;
+  }
   return env.ENABLE_DEMO_PANEL?.trim().toLowerCase() !== "false";
 }

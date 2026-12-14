@@ -25,6 +25,17 @@ export async function GET() {
             product: { select: { id: true, sku: true, name: true, unit: true } },
           },
         },
+        dispatches: {
+          where: { status: "SUBMITTED" },
+          orderBy: { createdAt: "desc" },
+          select: {
+            id: true,
+            dispatchNumber: true,
+            carrier: true,
+            trackingRef: true,
+            dispatchQtyInfo: true,
+          },
+        },
       },
     });
 

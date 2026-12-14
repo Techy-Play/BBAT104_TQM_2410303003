@@ -1,6 +1,12 @@
 import { Prisma, type AdjustmentType, type Role, type StockMovementType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { assertNotSelfApproval, ForbiddenError } from "@/lib/rbac";
+import {
+  assertNotSelfApproval,
+  ForbiddenError,
+  hasPermission,
+  PERMISSIONS,
+  type Permission,
+} from "@/lib/rbac";
 import { ValidationError } from "@/lib/validations";
 import {
   applyStockMovements,
@@ -605,7 +611,7 @@ export async function createStockAdjustmentOp(
 }
 
 export async function resolveStockAdjustmentOp(
-  actor: { id: string; role: Role },
+  actor: { id: string; role: Role; permissions?: Permission[] },
   adjId: string,
   decision: "APPROVE" | "REJECT",
   rejectionReason?: string,
@@ -626,18 +632,39 @@ export async function resolveStockAdjustmentOp(
 
   assertNotSelfApproval(adj.requestedById, actor.id);
 
-  if (adj.requiresAdminApproval && actor.role !== "ADMIN") {
+  if (
+    adj.requiresAdminApproval &&
+    !hasPermission(actor.role, PERMISSIONS.ADJUSTMENT_APPROVE_HIGH, actor.permissions)
+  ) {
     await prisma.auditLog.create({
       data: {
         entityType: "SECURITY",
         entityId: adj.id,
         action: "AUTH_DENIED",
         actorId: actor.id,
-        reason: `Role ${actor.role} attempted to resolve high-threshold adjustment ${adj.adjNumber} requiring ADMIN approval.`,
+        reason: `Actor lacking ADJUSTMENT_APPROVE_HIGH attempted to resolve high-threshold adjustment ${adj.adjNumber}.`,
       },
     });
     throw new ForbiddenError(
-      "Admin approval is mandatory because this adjustment exceeds configured thresholds.",
+      "High-threshold adjustment approval permission (ADJUSTMENT_APPROVE_HIGH) is required because this adjustment exceeds configured limits.",
+    );
+  }
+
+  if (
+    !adj.requiresAdminApproval &&
+    !hasPermission(actor.role, PERMISSIONS.ADJUSTMENT_APPROVE_NORMAL, actor.permissions)
+  ) {
+    await prisma.auditLog.create({
+      data: {
+        entityType: "SECURITY",
+        entityId: adj.id,
+        action: "AUTH_DENIED",
+        actorId: actor.id,
+        reason: `Actor lacking ADJUSTMENT_APPROVE_NORMAL attempted to resolve adjustment ${adj.adjNumber}.`,
+      },
+    });
+    throw new ForbiddenError(
+      "Normal adjustment approval permission (ADJUSTMENT_APPROVE_NORMAL) is required.",
     );
   }
 

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildXlsxBuffer } from "@/lib/export-utils";
 import { prisma } from "@/lib/prisma";
 import { hasPermission, PERMISSIONS } from "@/lib/rbac";
+import { findDemoUserOrThrow } from "./helpers/demo-users";
 import { getDashboardAnalytics } from "@/server/analytics";
 import { generateReport } from "@/server/reports";
 import {
@@ -21,8 +22,8 @@ describe("Milestone 6 — Dashboard Analytics, Reports & Live TQM Hub Integratio
 
   beforeAll(async () => {
     const [admin, sk] = await Promise.all([
-      prisma.user.findUniqueOrThrow({ where: { email: "admin@stockflow.demo" } }),
-      prisma.user.findUniqueOrThrow({ where: { email: "storekeeper@stockflow.demo" } }),
+      findDemoUserOrThrow("ADMIN"),
+      findDemoUserOrThrow("STOREKEEPER"),
     ]);
     adminId = admin.id;
     storekeeperRole = sk.role as "STOREKEEPER";

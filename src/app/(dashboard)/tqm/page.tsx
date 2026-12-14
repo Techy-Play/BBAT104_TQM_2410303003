@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
+import { ForbiddenCard } from "@/components/forbidden-card";
 import { TqmWorkspace } from "@/components/tqm-workspace";
-import { AuthError, requireAuth } from "@/lib/auth";
+import { AuthError, ForbiddenError, requireAuth } from "@/lib/auth";
 import { hasPermission, PERMISSIONS } from "@/lib/rbac";
 import { getTqmOverview } from "@/server/tqm";
 
@@ -13,7 +14,8 @@ export default async function TqmPage() {
       resource: "PAGE /tqm",
     });
   } catch (error) {
-    if (error instanceof AuthError) redirect("/login");
+    if (error instanceof AuthError) redirect("/api/auth/session-reset");
+    if (error instanceof ForbiddenError) return <ForbiddenCard message={error.message} />;
     throw error;
   }
 
@@ -22,7 +24,7 @@ export default async function TqmPage() {
   return (
     <TqmWorkspace
       userRole={actor.role}
-      canWrite={hasPermission(actor.role, PERMISSIONS.TQM_WRITE)}
+      canWrite={hasPermission(actor.role, PERMISSIONS.TQM_WRITE, actor.permissions)}
       initialData={initialData}
     />
   );

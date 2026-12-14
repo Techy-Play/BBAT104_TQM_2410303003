@@ -152,7 +152,7 @@ describe("Milestone 8 — StockFlow PWA Branding, Manifest, Service Worker & Ins
     expect(withDemo).toContain("Welcome to StockFlow");
     expect(withDemo).toContain("/brand/stockflow-mark.png");
     expect(withDemo).toContain("Multi-User Demo Accounts");
-    expect(withDemo).toContain("admin@stockflow.demo");
+    expect(withDemo).toContain("mega3ac");
     expect(withDemo).toContain("storekeeper@stockflow.demo");
 
     const withoutDemo = renderToStaticMarkup(
@@ -185,24 +185,28 @@ describe("Milestone 8 — StockFlow PWA Branding, Manifest, Service Worker & Ins
     }
   });
 
-  it("shows all four demo roles across ihgst-portal.quest/Production, Preview, and local unless disabled", () => {
+  it("shows stakeholder demo accounts across Preview and local, and hides demo credentials in Production", () => {
     expect(shouldRenderDemoPanel({ NODE_ENV: "production", VERCEL_ENV: "production" })).toBe(
-      true,
+      false,
     );
     expect(shouldRenderDemoPanel({ NODE_ENV: "production", VERCEL_ENV: "preview" })).toBe(true);
     expect(shouldRenderDemoPanel({ NODE_ENV: "development" })).toBe(true);
     expect(
       shouldRenderDemoPanel({
         NODE_ENV: "production",
-        VERCEL_ENV: "production",
+        VERCEL_ENV: "preview",
         ENABLE_DEMO_PANEL: "false",
       }),
     ).toBe(false);
-    expect(DEMO_ACCOUNTS.map((a) => a.role)).toEqual([
-      "ADMIN",
-      "INVENTORY_MANAGER",
-      "PURCHASE_MANAGER",
-      "STOREKEEPER",
+    expect(DEMO_ACCOUNTS.map((a) => a.username)).toEqual([
+      "mega3ac",
+      "manager1",
+      "cashier1",
+      "auditor1",
+      "client1",
+      "vendor1",
+      "purchase1",
+      "storekeeper1",
     ]);
   });
 

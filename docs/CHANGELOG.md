@@ -2,6 +2,25 @@
 
 All notable milestones and verified changes are documented in this file.
 
+## [0.8.0] — Engineering Upgrade Plan Execution (M0–M4, M6–M9, M11–M13) (2026-12-14)
+### Added & Enhanced
+- **M1 — Database Trigram Indexes & Reliable Non-Stock Transaction Helper**:
+  - Added additive migration `20261214100000_product_sku_barcode_trgm` adding PostgreSQL `pg_trgm` GIN indexes `Product_sku_trgm_idx` and `Product_barcode_trgm_idx` alongside existing `Product_name_trgm_idx`.
+  - Created domain-neutral `src/server/db-tx.ts` (`runReliableTransaction`) and migrated TQM, RBAC user/role, and supplier dispatch mutations away from manual Prisma `$transaction` loops.
+- **M2/M3/M11 — Dynamic RBAC Enforcement, Password Reset Gate & Distributed Security**:
+  - Updated `requireAuth()` (`src/lib/auth.ts`) and `AppShell` (`src/components/app-shell.tsx`) to block `mustChangePassword` accounts server-side (`HTTP 403` + `AUTH_DENIED`) and UI-side with a non-dismissible password reset gate until updated via `/api/account/password`.
+  - Replaced remaining hardcoded role gates in high-value adjustment resolution and product deactivation with `ADJUSTMENT_APPROVE_HIGH` and `PRODUCT_DELETE` permission checks.
+  - Upgraded all remaining admin route limiters to async `checkDistributedRateLimit()` and added `getClientIp()` `ipAddress` recording on admin, password, POS, B2B customer, supplier dispatch, and report export audit logs.
+  - Added integration coverage in `tests/milestone9-rbac-and-portals.integration.test.ts`.
+- **M4 — Workflow Polish**:
+  - Unified `resolveDecisionSchema` (`src/lib/validations.ts`) to require `>= 5` character rejection reasons across PR, PO, stock adjustment, and transfer rejections (`RejectReasonDialog`), and tightened transfer transit-loss shortage reason checks (`>= 5` chars) in `src/server/transfers.ts`.
+- **M6/M7 — Commercial Billing & Stakeholder Portals**:
+  - Added additive migration `20261214110000_pos_returns_tax_and_b2b_payment` adding `PosSale` GST/tax breakdown (`taxRate`, `subtotalAmount`, `taxAmount`), `PosSaleItem.returnedQty`, `PosReturn`/`PosReturnItem` (`POS_RETURN` reference type), and `CustomerOrder` `paymentStatus` (`UNPAID`/`PAID`/`WAIVED`) + `CANCELLED` lifecycle state.
+  - Implemented `POST /api/pos/returns` atomic POS return restocking (`RETURN_IN`), GST selection and branded PDF receipts (`src/lib/invoice-pdf.ts`) in `PosTerminal`, B2B order self-cancellation (`DELETE /api/customer/orders/[id]`), payment settlement (`MARK_PAID`/`WAIVE_PAYMENT`), PDF commercial invoices, and GRN auto-reconciliation of open `SupplierDispatch` notices to `RECEIVED_BY_WAREHOUSE`.
+- **M8/M9 — Audit Trail Explorer & Scalable Reporting**:
+  - Upgraded `GET /api/admin/audit-logs` and `AdminConsole` Audit tab with server-side filters (`q`, `action`, `entityType`, `dateFrom`, `dateTo`), pagination metadata, `beforeJson`/`afterJson` diff modal, and formula-safe CSV/PDF exports (`ADMIN_AUDIT_VIEW` + `REPORTS_EXPORT`).
+  - Added `totalAvailable`, `rowLimit`, `isTruncated` telemetry across all reports in `src/server/reports.ts`, scaled CSV/XLSX/PDF exports to `10,000` rows, added explicit preview truncation banner in `ReportsWorkspace`, and added unified `sales` report (`PosSale` + `CustomerOrder`).
+
 ## [0.7.7] — Production Hardening (REL-03, REL-05, REL-06, REL-07, REL-08) (2026-12-11)
 ### Security & Reliability
 - **REL-03 — Production Demo Credential Gating** ([src/lib/demo-accounts.ts](file:///c:/Users/Lokesh/Desktop/TQM/Project/src/lib/demo-accounts.ts), [src/components/login-form.tsx](file:///c:/Users/Lokesh/Desktop/TQM/Project/src/components/login-form.tsx), [src/app/(auth)/login/page.tsx](file:///c:/Users/Lokesh/Desktop/TQM/Project/src/app/(auth)/login/page.tsx)): Converted `/login` to a dynamic Server Component gating demo credentials strictly behind `isDemoPanelEnabled()` (`ENABLE_DEMO_PANEL="true"` AND `VERCEL_ENV !== "production"`), ensuring demo emails/passwords and instructions are excluded from the UI and client bundle when disabled or in Production.

@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { hasPermission, PERMISSIONS, SelfApprovalError } from "@/lib/rbac";
+import { findDemoUserOrThrow } from "./helpers/demo-users";
 import { createProductOp } from "@/server/catalog";
 import {
   createGoodsReceiptOp,
@@ -47,10 +48,10 @@ describe(
 
     beforeAll(async () => {
       const [admin, im, pm, sk, cat, sup, whMain, whNorth] = await Promise.all([
-        prisma.user.findUniqueOrThrow({ where: { email: "admin@stockflow.demo" } }),
-        prisma.user.findUniqueOrThrow({ where: { email: "inventory@stockflow.demo" } }),
-        prisma.user.findUniqueOrThrow({ where: { email: "purchase@stockflow.demo" } }),
-        prisma.user.findUniqueOrThrow({ where: { email: "storekeeper@stockflow.demo" } }),
+        findDemoUserOrThrow("ADMIN"),
+        findDemoUserOrThrow("INVENTORY_MANAGER"),
+        findDemoUserOrThrow("PURCHASE_MANAGER"),
+        findDemoUserOrThrow("STOREKEEPER"),
         prisma.category.findFirstOrThrow(),
         prisma.supplier.findFirstOrThrow({ where: { status: "ACTIVE" } }),
         prisma.warehouse.findUniqueOrThrow({ where: { code: "WH-MAIN" } }),

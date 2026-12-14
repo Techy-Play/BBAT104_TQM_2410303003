@@ -1,10 +1,11 @@
 import { redirect } from "next/navigation";
+import { ForbiddenCard } from "@/components/forbidden-card";
 import {
   WarehousesWorkspace,
   type TransferRow,
   type WarehouseCard,
 } from "@/components/warehouses-workspace";
-import { AuthError, requireAuth } from "@/lib/auth";
+import { AuthError, ForbiddenError, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 
@@ -13,11 +14,18 @@ export const dynamic = "force-dynamic";
 export default async function WarehousesPage() {
   let actor;
   try {
-    actor = await requireAuth(PERMISSIONS.PRODUCT_VIEW, {
-      resource: "PAGE /warehouses",
-    });
+    actor = await requireAuth(
+      [
+        PERMISSIONS.INVENTORY_VIEW,
+        PERMISSIONS.TRANSFER_REQUEST,
+        PERMISSIONS.TRANSFER_APPROVE,
+        PERMISSIONS.TRANSFER_DISPATCH_RECEIVE,
+      ],
+      { resource: "PAGE /warehouses" },
+    );
   } catch (error) {
-    if (error instanceof AuthError) redirect("/login");
+    if (error instanceof AuthError) redirect("/api/auth/session-reset");
+    if (error instanceof ForbiddenError) return <ForbiddenCard message={error.message} />;
     throw error;
   }
 
@@ -110,6 +118,7 @@ export default async function WarehousesPage() {
     <WarehousesWorkspace
       currentUserId={actor.id}
       userRole={actor.role}
+      permissions={actor.permissions}
       currencySymbol={settings?.currencySymbol ?? "₹"}
       warehouses={warehouses}
       activeProducts={activeProducts}

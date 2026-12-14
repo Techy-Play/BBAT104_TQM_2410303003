@@ -21,6 +21,9 @@ interface ReportJsonPayload {
   rows: CellValue[][];
   summary: Record<string, string | number>;
   totalRows: number;
+  totalAvailable: number;
+  rowLimit: number;
+  isTruncated: boolean;
   timing: { dbMs: number; apiMs: number };
 }
 
@@ -49,6 +52,11 @@ const REPORT_OPTIONS: Array<{ value: ReportType; label: string; description: str
     value: "purchases",
     label: "Purchase & Fulfillment Report",
     description: "PO approvals, ordered vs. accepted GRN quantities & totals",
+  },
+  {
+    value: "sales",
+    label: "POS & B2B Sales Report",
+    description: "Unified retail cashier billing & B2B portal order revenues",
   },
   {
     value: "user_activity",
@@ -340,6 +348,15 @@ export function ReportsWorkspace({
               <strong>{clientMs ?? 0}ms</strong>
             </span>
           </div>
+        </div>
+      )}
+
+      {report && !loading && report.isTruncated && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          Preview capped at {report.totalRows.toLocaleString("en-IN")} of{" "}
+          <strong>{report.totalAvailable.toLocaleString("en-IN")}</strong> matching records (limit:{" "}
+          {report.rowLimit.toLocaleString("en-IN")}). CSV/XLSX/PDF exports scale up to 10,000 rows,
+          or narrow filters to inspect remaining records.
         </div>
       )}
 

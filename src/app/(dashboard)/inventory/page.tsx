@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { ForbiddenCard } from "@/components/forbidden-card";
 import {
   InventoryWorkspace,
   type AdjustmentRow,
@@ -6,7 +7,7 @@ import {
   type LedgerRow,
   type ReturnRow,
 } from "@/components/inventory-workspace";
-import { AuthError, requireAuth } from "@/lib/auth";
+import { AuthError, ForbiddenError, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 
@@ -15,11 +16,18 @@ export const dynamic = "force-dynamic";
 export default async function InventoryPage() {
   let actor;
   try {
-    actor = await requireAuth(PERMISSIONS.PRODUCT_VIEW, {
-      resource: "PAGE /inventory",
-    });
+    actor = await requireAuth(
+      [
+        PERMISSIONS.INVENTORY_VIEW,
+        PERMISSIONS.ISSUE_CREATE,
+        PERMISSIONS.RETURN_CREATE,
+        PERMISSIONS.ADJUSTMENT_REQUEST,
+      ],
+      { resource: "PAGE /inventory" },
+    );
   } catch (error) {
-    if (error instanceof AuthError) redirect("/login");
+    if (error instanceof AuthError) redirect("/api/auth/session-reset");
+    if (error instanceof ForbiddenError) return <ForbiddenCard message={error.message} />;
     throw error;
   }
 
@@ -169,6 +177,7 @@ export default async function InventoryPage() {
     <InventoryWorkspace
       currentUserId={actor.id}
       userRole={actor.role}
+      permissions={actor.permissions}
       currencySymbol={settings?.currencySymbol ?? "₹"}
       thresholds={{
         issueQtyThreshold: settings?.issueQtyThreshold ?? 25,

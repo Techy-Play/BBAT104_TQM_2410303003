@@ -16,7 +16,10 @@ export const authConfig: NextAuthConfig = {
       if (user) {
         token.userId = user.id ?? "";
         token.role = user.role;
+        token.username = user.username ?? null;
+        token.customRoleId = user.customRoleId ?? null;
         token.tokenVersion = user.tokenVersion;
+        token.mustChangePassword = Boolean(user.mustChangePassword);
       }
       return token;
     },
@@ -24,7 +27,10 @@ export const authConfig: NextAuthConfig = {
       if (session.user && token.userId) {
         session.user.id = token.userId;
         session.user.role = token.role as Role;
+        session.user.username = (token.username as string | null) ?? null;
+        session.user.customRoleId = (token.customRoleId as string | null) ?? null;
         session.user.tokenVersion = Number(token.tokenVersion ?? 1);
+        session.user.mustChangePassword = Boolean(token.mustChangePassword);
       }
       return session;
     },

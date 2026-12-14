@@ -1,6 +1,7 @@
 "use client";
 
 import type { BenchmarkSearchMethod, Role } from "@prisma/client";
+import { hasPermission, PERMISSIONS } from "@/lib/rbac";
 import { Database, Gauge, Info, Play, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import {
@@ -40,15 +41,19 @@ export interface BenchmarkRunRow {
 
 export function BenchmarksWorkspace({
   userRole,
+  permissions,
   initialDatasets,
   initialRuns,
 }: {
   userRole: Role;
+  permissions?: string[];
   initialDatasets: Record<1000 | 10000 | 25000, number>;
   initialRuns: BenchmarkRunRow[];
 }) {
   const { pushToast } = useAppUi();
-  const canSeed = userRole === "ADMIN" || userRole === "INVENTORY_MANAGER";
+  const canSeed =
+    hasPermission(userRole, PERMISSIONS.PRODUCT_WRITE, permissions) ||
+    hasPermission(userRole, PERMISSIONS.ADMIN_SETTINGS_MANAGE, permissions);
 
   const [datasets, setDatasets] = useState(initialDatasets);
   const [runs, setRuns] = useState<BenchmarkRunRow[]>(initialRuns);

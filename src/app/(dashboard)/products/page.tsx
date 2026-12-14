@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
+import { ForbiddenCard } from "@/components/forbidden-card";
 import { ProductsWorkspace, type ProductRow } from "@/components/products-workspace";
-import { AuthError, requireAuth } from "@/lib/auth";
+import { AuthError, ForbiddenError, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 import { searchProductsOptimized } from "@/server/search";
@@ -16,7 +17,8 @@ export default async function ProductsPage({
   try {
     actor = await requireAuth(PERMISSIONS.PRODUCT_VIEW, { resource: "PAGE /products" });
   } catch (error) {
-    if (error instanceof AuthError) redirect("/login");
+    if (error instanceof AuthError) redirect("/api/auth/session-reset");
+    if (error instanceof ForbiddenError) return <ForbiddenCard message={error.message} />;
     throw error;
   }
 
@@ -56,6 +58,7 @@ export default async function ProductsPage({
   return (
     <ProductsWorkspace
       userRole={actor.role}
+      permissions={actor.permissions}
       currencySymbol={settings?.currencySymbol ?? "₹"}
       categories={categories}
       suppliers={suppliers}

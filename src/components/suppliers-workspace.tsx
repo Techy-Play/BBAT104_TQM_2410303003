@@ -1,6 +1,7 @@
 "use client";
 
 import type { Role, SupplierStatus } from "@prisma/client";
+import { hasPermission, PERMISSIONS } from "@/lib/rbac";
 import { Building2, Eye, Pencil, Plus, Search } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useAppUi } from "@/components/providers";
@@ -52,15 +53,17 @@ interface SupplierDetailPayload {
 
 export function SuppliersWorkspace({
   userRole,
+  permissions,
   currencySymbol,
   initialSuppliers,
 }: {
   userRole: Role;
+  permissions?: string[];
   currencySymbol: string;
   initialSuppliers: SupplierRow[];
 }) {
   const { pushToast } = useAppUi();
-  const canWrite = userRole === "ADMIN" || userRole === "PURCHASE_MANAGER";
+  const canWrite = hasPermission(userRole, PERMISSIONS.SUPPLIER_WRITE, permissions);
 
   const [suppliers, setSuppliers] = useState<SupplierRow[]>(initialSuppliers);
   const [q, setQ] = useState("");

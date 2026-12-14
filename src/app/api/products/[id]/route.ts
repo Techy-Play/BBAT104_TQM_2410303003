@@ -92,6 +92,13 @@ export async function PATCH(
 
     const { id } = await context.params;
     const parsed = updateProductSchema.parse(rawBody);
+
+    if (parsed.status === "INACTIVE" || parsed.status === "DISCONTINUED") {
+      await requireAuth(PERMISSIONS.PRODUCT_DELETE, {
+        resource: "PATCH /api/products/[id] (lifecycle deactivate)",
+      });
+    }
+
     const updated = await updateProductOp(actor, id, parsed);
 
     return NextResponse.json({

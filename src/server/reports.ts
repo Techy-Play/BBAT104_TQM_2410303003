@@ -8,6 +8,7 @@ export type ReportType =
   | "movements"
   | "low_stock"
   | "purchases"
+  | "sales"
   | "user_activity";
 
 export interface ReportFilters {
@@ -18,6 +19,7 @@ export interface ReportFilters {
   dateFrom?: string;
   dateTo?: string;
   q?: string;
+  fullExport?: boolean;
 }
 
 export interface GeneratedReport {
@@ -27,8 +29,14 @@ export interface GeneratedReport {
   columns: string[];
   rows: CellValue[][];
   summary: Record<string, string | number>;
+  totalAvailable: number;
+  rowLimit: number;
+  isTruncated: boolean;
   dbMs: number;
 }
+
+const PREVIEW_ROW_LIMIT = 500;
+const FULL_EXPORT_ROW_LIMIT = 10000;
 
 function buildDateRangeFilter(dateFrom?: string, dateTo?: string): Prisma.DateTimeFilter | undefined {
   if (!dateFrom && !dateTo) return undefined;
@@ -48,42 +56,47 @@ export async function generateReport(filters: ReportFilters): Promise<GeneratedR
   const generatedStamp = new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC";
   const dateFilter = buildDateRangeFilter(filters.dateFrom, filters.dateTo);
   const queryTerm = filters.q?.trim().toLowerCase() ?? "";
+  const rowLimit = filters.fullExport ? FULL_EXPORT_ROW_LIMIT : PREVIEW_ROW_LIMIT;
 
   const t0 = performance.now();
 
   if (filters.type === "stock") {
-    const balances = await prisma.stockBalance.findMany({
-      where: {
-        warehouseId: filters.warehouseId || undefined,
-        product: {
-          categoryId: filters.categoryId || undefined,
-          preferredSupplierId: filters.supplierId || undefined,
-          ...(queryTerm
-            ? {
-                OR: [
-                  { sku: { contains: queryTerm, mode: "insensitive" } },
-                  { name: { contains: queryTerm, mode: "insensitive" } },
-                ],
-              }
-            : {}),
-        },
+    const stockWhere: Prisma.StockBalanceWhereInput = {
+      warehouseId: filters.warehouseId || undefined,
+      product: {
+        categoryId: filters.categoryId || undefined,
+        preferredSupplierId: filters.supplierId || undefined,
+        ...(queryTerm
+          ? {
+              OR: [
+                { sku: { contains: queryTerm, mode: "insensitive" } },
+                { name: { contains: queryTerm, mode: "insensitive" } },
+              ],
+            }
+          : {}),
       },
-      include: {
-        warehouse: { select: { code: true, name: true } },
-        product: {
-          select: {
-            sku: true,
-            name: true,
-            unit: true,
-            minStockLevel: true,
-            status: true,
-            category: { select: { name: true } },
+    };
+    const [balances, totalAvailable] = await Promise.all([
+      prisma.stockBalance.findMany({
+        where: stockWhere,
+        include: {
+          warehouse: { select: { code: true, name: true } },
+          product: {
+            select: {
+              sku: true,
+              name: true,
+              unit: true,
+              minStockLevel: true,
+              status: true,
+              category: { select: { name: true } },
+            },
           },
         },
-      },
-      orderBy: [{ warehouse: { code: "asc" } }, { product: { sku: "asc" } }],
-      take: 500,
-    });
+        orderBy: [{ warehouse: { code: "asc" } }, { product: { sku: "asc" } }],
+        take: rowLimit,
+      }),
+      prisma.stockBalance.count({ where: stockWhere }),
+    ]);
     const dbMs = Number((performance.now() - t0).toFixed(2));
 
     let totalUnits = 0;
@@ -128,28 +141,33 @@ export async function generateReport(filters: ReportFilters): Promise<GeneratedR
       rows,
       summary: {
         "Balance Rows": rows.length,
+        "Matching Total": totalAvailable,
         "Total Units": totalUnits,
         "Low / Zero Lines": lowCount,
       },
+      totalAvailable,
+      rowLimit,
+      isTruncated: totalAvailable > rows.length,
       dbMs,
     };
   }
 
   if (filters.type === "valuation") {
-    const [products, inTransitItems] = await Promise.all([
+    const valWhere: Prisma.ProductWhereInput = {
+      categoryId: filters.categoryId || undefined,
+      preferredSupplierId: filters.supplierId || undefined,
+      ...(queryTerm
+        ? {
+            OR: [
+              { sku: { contains: queryTerm, mode: "insensitive" } },
+              { name: { contains: queryTerm, mode: "insensitive" } },
+            ],
+          }
+        : {}),
+    };
+    const [products, totalAvailable, inTransitItems] = await Promise.all([
       prisma.product.findMany({
-        where: {
-          categoryId: filters.categoryId || undefined,
-          preferredSupplierId: filters.supplierId || undefined,
-          ...(queryTerm
-            ? {
-                OR: [
-                  { sku: { contains: queryTerm, mode: "insensitive" } },
-                  { name: { contains: queryTerm, mode: "insensitive" } },
-                ],
-              }
-            : {}),
-        },
+        where: valWhere,
         select: {
           id: true,
           sku: true,
@@ -164,8 +182,9 @@ export async function generateReport(filters: ReportFilters): Promise<GeneratedR
           },
         },
         orderBy: { sku: "asc" },
-        take: 500,
+        take: rowLimit,
       }),
+      prisma.product.count({ where: valWhere }),
       prisma.stockTransferItem.findMany({
         where: { transfer: { status: "DISPATCHED" } },
         select: {
@@ -230,39 +249,47 @@ export async function generateReport(filters: ReportFilters): Promise<GeneratedR
       rows,
       summary: {
         SKUs: rows.length,
+        "Matching Total": totalAvailable,
         "On-Hand Valuation": `${sym}${totalOnHandVal.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`,
         "In-Transit Valuation": `${sym}${totalInTransitVal.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`,
       },
+      totalAvailable,
+      rowLimit,
+      isTruncated: totalAvailable > rows.length,
       dbMs,
     };
   }
 
   if (filters.type === "movements") {
-    const movements = await prisma.stockMovement.findMany({
-      where: {
-        warehouseId: filters.warehouseId || undefined,
-        createdAt: dateFilter,
-        product: {
-          categoryId: filters.categoryId || undefined,
-          ...(queryTerm
-            ? {
-                OR: [
-                  { sku: { contains: queryTerm, mode: "insensitive" } },
-                  { name: { contains: queryTerm, mode: "insensitive" } },
-                ],
-              }
-            : {}),
+    const movWhere: Prisma.StockMovementWhereInput = {
+      warehouseId: filters.warehouseId || undefined,
+      createdAt: dateFilter,
+      product: {
+        categoryId: filters.categoryId || undefined,
+        ...(queryTerm
+          ? {
+              OR: [
+                { sku: { contains: queryTerm, mode: "insensitive" } },
+                { name: { contains: queryTerm, mode: "insensitive" } },
+              ],
+            }
+          : {}),
+      },
+    };
+    const [movements, totalAvailable] = await Promise.all([
+      prisma.stockMovement.findMany({
+        where: movWhere,
+        include: {
+          product: { select: { sku: true, name: true } },
+          warehouse: { select: { code: true } },
+          performedBy: { select: { name: true } },
+          approvedBy: { select: { name: true } },
         },
-      },
-      include: {
-        product: { select: { sku: true, name: true } },
-        warehouse: { select: { code: true } },
-        performedBy: { select: { name: true } },
-        approvedBy: { select: { name: true } },
-      },
-      orderBy: { createdAt: "desc" },
-      take: 500,
-    });
+        orderBy: { createdAt: "desc" },
+        take: rowLimit,
+      }),
+      prisma.stockMovement.count({ where: movWhere }),
+    ]);
     const dbMs = Number((performance.now() - t0).toFixed(2));
 
     const rows: CellValue[][] = movements.map((m) => [
@@ -301,7 +328,11 @@ export async function generateReport(filters: ReportFilters): Promise<GeneratedR
       rows,
       summary: {
         "Ledger Entries": rows.length,
+        "Matching Total": totalAvailable,
       },
+      totalAvailable,
+      rowLimit,
+      isTruncated: totalAvailable > rows.length,
       dbMs,
     };
   }
@@ -354,6 +385,9 @@ export async function generateReport(filters: ReportFilters): Promise<GeneratedR
       }
     }
 
+    const totalAvailable = rows.length;
+    const slicedRows = rows.slice(0, rowLimit);
+
     return {
       type: "low_stock",
       title: "Low-Stock & Reorder Replenishment Report",
@@ -369,41 +403,49 @@ export async function generateReport(filters: ReportFilters): Promise<GeneratedR
         "Preferred Supplier",
         `Current WAC (${sym})`,
       ],
-      rows,
+      rows: slicedRows,
       summary: {
-        "Items Below Min": rows.length,
+        "Items Below Min": totalAvailable,
+        "Showing Rows": slicedRows.length,
         "Total Unit Deficit": totalDeficit,
       },
+      totalAvailable,
+      rowLimit,
+      isTruncated: totalAvailable > slicedRows.length,
       dbMs,
     };
   }
 
   if (filters.type === "purchases") {
-    const pos = await prisma.purchaseOrder.findMany({
-      where: {
-        supplierId: filters.supplierId || undefined,
-        warehouseId: filters.warehouseId || undefined,
-        createdAt: dateFilter,
-        ...(queryTerm
-          ? {
-              OR: [
-                { poNumber: { contains: queryTerm, mode: "insensitive" } },
-                { supplier: { name: { contains: queryTerm, mode: "insensitive" } } },
-              ],
-            }
-          : {}),
-      },
-      include: {
-        supplier: { select: { code: true, name: true } },
-        warehouse: { select: { code: true } },
-        createdBy: { select: { name: true } },
-        approvedBy: { select: { name: true } },
-        items: { select: { orderedQty: true, receivedAcceptedQty: true } },
-        goodsReceipts: { select: { id: true } },
-      },
-      orderBy: { createdAt: "desc" },
-      take: 300,
-    });
+    const poWhere: Prisma.PurchaseOrderWhereInput = {
+      supplierId: filters.supplierId || undefined,
+      warehouseId: filters.warehouseId || undefined,
+      createdAt: dateFilter,
+      ...(queryTerm
+        ? {
+            OR: [
+              { poNumber: { contains: queryTerm, mode: "insensitive" } },
+              { supplier: { name: { contains: queryTerm, mode: "insensitive" } } },
+            ],
+          }
+        : {}),
+    };
+    const [pos, totalAvailable] = await Promise.all([
+      prisma.purchaseOrder.findMany({
+        where: poWhere,
+        include: {
+          supplier: { select: { code: true, name: true } },
+          warehouse: { select: { code: true } },
+          createdBy: { select: { name: true } },
+          approvedBy: { select: { name: true } },
+          items: { select: { orderedQty: true, receivedAcceptedQty: true } },
+          goodsReceipts: { select: { id: true } },
+        },
+        orderBy: { createdAt: "desc" },
+        take: rowLimit,
+      }),
+      prisma.purchaseOrder.count({ where: poWhere }),
+    ]);
     const dbMs = Number((performance.now() - t0).toFixed(2));
 
     let totalValue = 0;
@@ -447,32 +489,172 @@ export async function generateReport(filters: ReportFilters): Promise<GeneratedR
       rows,
       summary: {
         "Purchase Orders": rows.length,
+        "Matching Total": totalAvailable,
         "Cumulative PO Value": `${sym}${totalValue.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`,
       },
+      totalAvailable,
+      rowLimit,
+      isTruncated: totalAvailable > rows.length,
+      dbMs,
+    };
+  }
+
+  if (filters.type === "sales") {
+    const posWhere: Prisma.PosSaleWhereInput = {
+      warehouseId: filters.warehouseId || undefined,
+      createdAt: dateFilter,
+      ...(queryTerm
+        ? {
+            OR: [
+              { saleNumber: { contains: queryTerm, mode: "insensitive" } },
+              { invoiceNumber: { contains: queryTerm, mode: "insensitive" } },
+              { customerName: { contains: queryTerm, mode: "insensitive" } },
+            ],
+          }
+        : {}),
+    };
+    const orderWhere: Prisma.CustomerOrderWhereInput = {
+      warehouseId: filters.warehouseId || undefined,
+      createdAt: dateFilter,
+      ...(queryTerm
+        ? {
+            OR: [
+              { orderNumber: { contains: queryTerm, mode: "insensitive" } },
+              { invoiceNumber: { contains: queryTerm, mode: "insensitive" } },
+              { customer: { name: { contains: queryTerm, mode: "insensitive" } } },
+            ],
+          }
+        : {}),
+    };
+
+    const [posSales, posCount, custOrders, orderCount] = await Promise.all([
+      prisma.posSale.findMany({
+        where: posWhere,
+        orderBy: { createdAt: "desc" },
+        take: rowLimit,
+        select: {
+          saleNumber: true,
+          invoiceNumber: true,
+          customerName: true,
+          paymentMethod: true,
+          totalAmount: true,
+          createdAt: true,
+          warehouse: { select: { code: true } },
+          cashier: { select: { name: true } },
+        },
+      }),
+      prisma.posSale.count({ where: posWhere }),
+      prisma.customerOrder.findMany({
+        where: orderWhere,
+        orderBy: { createdAt: "desc" },
+        take: rowLimit,
+        select: {
+          orderNumber: true,
+          invoiceNumber: true,
+          status: true,
+          totalAmount: true,
+          createdAt: true,
+          warehouse: { select: { code: true } },
+          customer: { select: { name: true } },
+          approvedBy: { select: { name: true } },
+        },
+      }),
+      prisma.customerOrder.count({ where: orderWhere }),
+    ]);
+    const dbMs = Number((performance.now() - t0).toFixed(2));
+
+    const combined = [
+      ...posSales.map((s) => ({
+        ts: s.createdAt.getTime(),
+        amount: Number(s.totalAmount),
+        row: [
+          "POS_RETAIL",
+          s.saleNumber,
+          s.invoiceNumber,
+          s.customerName,
+          s.warehouse.code,
+          "COMPLETED",
+          s.paymentMethod,
+          Number(s.totalAmount),
+          s.cashier.name,
+          s.createdAt.toISOString(),
+        ] as CellValue[],
+      })),
+      ...custOrders.map((o) => ({
+        ts: o.createdAt.getTime(),
+        amount: o.status === "FULFILLED" ? Number(o.totalAmount) : 0,
+        row: [
+          "B2B_PORTAL",
+          o.orderNumber,
+          o.invoiceNumber,
+          o.customer.name,
+          o.warehouse.code,
+          o.status,
+          "B2B_ACCOUNT",
+          Number(o.totalAmount),
+          o.approvedBy?.name ?? "Pending Approval",
+          o.createdAt.toISOString(),
+        ] as CellValue[],
+      })),
+    ].sort((a, b) => b.ts - a.ts);
+
+    const totalAvailable = posCount + orderCount;
+    const sliced = combined.slice(0, rowLimit);
+    const realizedRevenue = sliced.reduce((sum, item) => sum + item.amount, 0);
+
+    return {
+      type: "sales",
+      title: `POS Retail & B2B Order Sales Report (${sym})`,
+      subtitle: `Generated ${generatedStamp} • Unified retail billing & B2B portal sales ledger`,
+      columns: [
+        "Channel",
+        "Document #",
+        "Invoice #",
+        "Customer / Client",
+        "Warehouse",
+        "Status",
+        "Payment Mode",
+        `Amount (${sym})`,
+        "Processed By",
+        "Created At",
+      ],
+      rows: sliced.map((s) => s.row),
+      summary: {
+        "POS Sales": posCount,
+        "B2B Orders": orderCount,
+        "Realized Sales Value": `${sym}${realizedRevenue.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`,
+      },
+      totalAvailable,
+      rowLimit,
+      isTruncated: totalAvailable > sliced.length,
       dbMs,
     };
   }
 
   // user_activity
-  const logs = await prisma.auditLog.findMany({
-    where: {
-      createdAt: dateFilter,
-      ...(queryTerm
-        ? {
-            OR: [
-              { action: { contains: queryTerm, mode: "insensitive" } },
-              { entityType: { contains: queryTerm, mode: "insensitive" } },
-              { reason: { contains: queryTerm, mode: "insensitive" } },
-            ],
-          }
-        : {}),
-    },
-    include: {
-      actor: { select: { name: true, role: true } },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 500,
-  });
+  const auditWhere: Prisma.AuditLogWhereInput = {
+    createdAt: dateFilter,
+    ...(queryTerm
+      ? {
+          OR: [
+            { action: { contains: queryTerm, mode: "insensitive" } },
+            { entityType: { contains: queryTerm, mode: "insensitive" } },
+            { reason: { contains: queryTerm, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+  };
+  const [logs, totalAvailable] = await Promise.all([
+    prisma.auditLog.findMany({
+      where: auditWhere,
+      include: {
+        actor: { select: { name: true, role: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: rowLimit,
+    }),
+    prisma.auditLog.count({ where: auditWhere }),
+  ]);
   const dbMs = Number((performance.now() - t0).toFixed(2));
 
   const rows: CellValue[][] = logs.map((l) => [
@@ -501,7 +683,11 @@ export async function generateReport(filters: ReportFilters): Promise<GeneratedR
     rows,
     summary: {
       "Audit Events": rows.length,
+      "Matching Total": totalAvailable,
     },
+    totalAvailable,
+    rowLimit,
+    isTruncated: totalAvailable > rows.length,
     dbMs,
   };
 }

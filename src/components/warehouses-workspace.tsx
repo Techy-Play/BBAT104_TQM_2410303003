@@ -1,9 +1,11 @@
 "use client";
 
 import type { Role } from "@prisma/client";
+import { hasPermission, PERMISSIONS } from "@/lib/rbac";
 import { ArrowRight, Building2, Check, Send, Truck, X } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useAppUi } from "@/components/providers";
+import { RejectReasonDialog } from "@/components/reject-reason-dialog";
 import { LoadingButton } from "@/components/ui/loading";
 
 export interface WarehouseCard {
@@ -68,6 +70,7 @@ function makeKey(prefix: string) {
 export function WarehousesWorkspace({
   currentUserId,
   userRole,
+  permissions,
   currencySymbol,
   warehouses,
   activeProducts,
@@ -75,6 +78,7 @@ export function WarehousesWorkspace({
 }: {
   currentUserId: string;
   userRole: Role;
+  permissions?: string[];
   currencySymbol: string;
   warehouses: WarehouseCard[];
   activeProducts: ActiveProductOption[];
@@ -82,10 +86,13 @@ export function WarehousesWorkspace({
 }) {
   const { pushToast } = useAppUi();
 
-  const canRequest =
-    userRole === "ADMIN" || userRole === "INVENTORY_MANAGER" || userRole === "STOREKEEPER";
-  const canApprove = userRole === "ADMIN" || userRole === "INVENTORY_MANAGER";
-  const canDispatchOrReceive = userRole === "ADMIN" || userRole === "STOREKEEPER";
+  const canRequest = hasPermission(userRole, PERMISSIONS.TRANSFER_REQUEST, permissions);
+  const canApprove = hasPermission(userRole, PERMISSIONS.TRANSFER_APPROVE, permissions);
+  const canDispatchOrReceive = hasPermission(
+    userRole,
+    PERMISSIONS.TRANSFER_DISPATCH_RECEIVE,
+    permissions,
+  );
 
   const [transfers, setTransfers] = useState<TransferRow[]>(initialTransfers);
   const [sourceWhId, setSourceWhId] = useState(warehouses[0]?.id ?? "");
@@ -96,6 +103,7 @@ export function WarehousesWorkspace({
   const [trfKey, setTrfKey] = useState(() => makeKey("trf"));
   const [creating, setCreating] = useState(false);
   const [busyTrfId, setBusyTrfId] = useState<string | null>(null);
+  const [rejectTargetTrf, setRejectTargetTrf] = useState<TransferRow | null>(null);
 
   // Receive modal state
   const [receivingTrf, setReceivingTrf] = useState<TransferRow | null>(null);
@@ -173,18 +181,26 @@ export function WarehousesWorkspace({
     }
   }
 
-  async function handleApprove(id: string, decision: "APPROVE" | "REJECT") {
+  async function handleApprove(
+    id: string,
+    decision: "APPROVE" | "REJECT",
+    rejectionReason?: string,
+  ): Promise<string | null> {
     setBusyTrfId(id);
     try {
       const res = await fetch(`/api/warehouses/transfers/${id}/approve`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decision }),
+        body: JSON.stringify(
+          decision === "REJECT" ? { decision, rejectionReason } : { decision },
+        ),
       });
       const data = await res.json();
       if (!res.ok) {
-        pushToast({ type: "error", title: "Action rejected", message: data.error });
-        return;
+        const msg =
+          data.details?.rejectionReason?.[0] ?? data.error ?? "Failed to update transfer.";
+        pushToast({ type: "error", title: "Action rejected", message: msg });
+        return msg;
       }
       pushToast({
         type: "success",
@@ -192,6 +208,7 @@ export function WarehousesWorkspace({
         message: data.transfer.transferNumber,
       });
       await reloadTransfers();
+      return null;
     } finally {
       setBusyTrfId(null);
     }
@@ -500,7 +517,7 @@ export function WarehousesWorkspace({
                                 type="button"
                                 loading={busyTrfId === t.id}
                                 loadingText="..."
-                                onClick={() => void handleApprove(t.id, "REJECT")}
+                                onClick={() => setRejectTargetTrf(t)}
                                 className="rounded bg-rose-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
                               >
                                 <X className="h-3 w-3" /> Reject
@@ -589,11 +606,12 @@ export function WarehousesWorkspace({
                     {loss > 0 && (
                       <div>
                         <label className="block text-[11px] font-medium text-rose-600">
-                          Transit Loss ({loss} units) — Mandatory Reason *
+                          Transit Loss ({loss} units) — Mandatory Reason * (min 5 chars)
                         </label>
                         <input
                           type="text"
                           required
+                          minLength={5}
                           value={state.discrepancyReason}
                           onChange={(e) =>
                             setReceiveLines((prev) => ({
@@ -631,6 +649,21 @@ export function WarehousesWorkspace({
           </form>
         </div>
       )}
+
+      <RejectReasonDialog
+        open={rejectTargetTrf !== null}
+        title={`Reject Stock Transfer ${rejectTargetTrf?.transferNumber ?? ""}`}
+        subtitle="Provide a clear reason for rejecting this inter-warehouse transfer."
+        confirmLabel="Confirm Transfer Rejection"
+        loading={rejectTargetTrf !== null && busyTrfId === rejectTargetTrf.id}
+        onClose={() => setRejectTargetTrf(null)}
+        onConfirm={async (reason) => {
+          if (!rejectTargetTrf) return null;
+          const err = await handleApprove(rejectTargetTrf.id, "REJECT", reason);
+          if (!err) setRejectTargetTrf(null);
+          return err;
+        }}
+      />
     </div>
   );
 }

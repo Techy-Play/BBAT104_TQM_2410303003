@@ -15,13 +15,16 @@ describe("Milestone 2 — Neon DB Seed, Schema Indexes & Revocation Integration"
     await prisma.$disconnect();
   });
 
-  it("contains all 4 independent demo accounts with valid bcrypt password hashes", async () => {
+  it("contains all stakeholder demo accounts with valid bcrypt password hashes", async () => {
     for (const demo of DEMO_ACCOUNTS) {
-      const user = await prisma.user.findUnique({
-        where: { email: demo.email },
+      const user = await prisma.user.findFirst({
+        where: {
+          OR: [{ email: demo.email }, { username: demo.username }],
+        },
         select: {
           id: true,
           email: true,
+          username: true,
           role: true,
           isActive: true,
           passwordHash: true,

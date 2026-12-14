@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { ForbiddenError, SelfApprovalError } from "@/lib/rbac";
+import { findDemoUserOrThrow } from "./helpers/demo-users";
 import {
   createProductOp,
   createSupplierOp,
@@ -29,9 +30,9 @@ describe("Milestone 3 Phase 3C/3D — Catalog, Inactive Guards & Threshold Adjus
 
   beforeAll(async () => {
     const [admin, im, sk, cat, wh] = await Promise.all([
-      prisma.user.findUniqueOrThrow({ where: { email: "admin@stockflow.demo" } }),
-      prisma.user.findUniqueOrThrow({ where: { email: "inventory@stockflow.demo" } }),
-      prisma.user.findUniqueOrThrow({ where: { email: "storekeeper@stockflow.demo" } }),
+      findDemoUserOrThrow("ADMIN"),
+      findDemoUserOrThrow("INVENTORY_MANAGER"),
+      findDemoUserOrThrow("STOREKEEPER"),
       prisma.category.findFirstOrThrow(),
       prisma.warehouse.findUniqueOrThrow({ where: { code: "WH-MAIN" } }),
     ]);

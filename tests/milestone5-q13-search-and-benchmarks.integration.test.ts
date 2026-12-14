@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
+import { findDemoUserOrThrow } from "./helpers/demo-users";
 import {
   executeIsolatedBenchmark,
   getBenchmarkDatasetStatus,
@@ -21,7 +22,7 @@ describe(
 
     beforeAll(async () => {
       const [im, elec] = await Promise.all([
-        prisma.user.findUniqueOrThrow({ where: { email: "inventory@stockflow.demo" } }),
+        findDemoUserOrThrow("INVENTORY_MANAGER"),
         prisma.category.findUniqueOrThrow({ where: { code: "ELEC" } }),
       ]);
       imUserId = im.id;

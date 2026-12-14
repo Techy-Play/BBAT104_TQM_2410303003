@@ -7,6 +7,7 @@ import type {
 } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { runReliableTransaction } from "@/server/db-tx";
 import { runStockReconciliation } from "@/server/reconciliation";
 
 export function calculateRpn(
@@ -280,7 +281,7 @@ export async function updateFmeaItem(
   },
 ) {
   const rpn = calculateRpn(input.severity, input.occurrence, input.detection);
-  return prisma.$transaction(async (tx) => {
+  return runReliableTransaction(async (tx) => {
     const updated = await tx.fmeaItem.update({
       where: { id: fmeaId },
       data: {
@@ -322,7 +323,7 @@ export async function createDefectLog(
 ) {
   const defectCode = `DEF-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${randomBytes(2).toString("hex").toUpperCase()}`;
 
-  return prisma.$transaction(async (tx) => {
+  return runReliableTransaction(async (tx) => {
     const created = await tx.defectLog.create({
       data: {
         defectCode,
@@ -364,7 +365,7 @@ export async function updateDefectStatus(
   defectId: string,
   status: DefectStatus,
 ) {
-  return prisma.$transaction(async (tx) => {
+  return runReliableTransaction(async (tx) => {
     const updated = await tx.defectLog.update({
       where: { id: defectId },
       data: {
@@ -409,7 +410,7 @@ export async function createPdcaAction(
     defectLogId?: string;
   },
 ) {
-  return prisma.$transaction(async (tx) => {
+  return runReliableTransaction(async (tx) => {
     const created = await tx.pdcaAction.create({
       data: {
         cycleName: input.cycleName,
@@ -459,7 +460,7 @@ export async function updatePdcaAction(
     measuredMetric?: string;
   },
 ) {
-  return prisma.$transaction(async (tx) => {
+  return runReliableTransaction(async (tx) => {
     const updated = await tx.pdcaAction.update({
       where: { id: pdcaId },
       data: {

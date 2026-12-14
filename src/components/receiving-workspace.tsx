@@ -1,6 +1,7 @@
 "use client";
 
 import type { Role } from "@prisma/client";
+import { hasPermission, PERMISSIONS } from "@/lib/rbac";
 import { AlertTriangle, CheckCircle2, ClipboardList, PackageCheck } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useAppUi } from "@/components/providers";
@@ -19,6 +20,13 @@ export interface ReceivablePoRow {
     receivedAcceptedQty: number;
     unitCost: number;
     product: { sku: string; name: string; unit: string };
+  }>;
+  dispatches?: Array<{
+    id: string;
+    dispatchNumber: string;
+    carrier: string;
+    trackingRef: string;
+    dispatchQtyInfo: string;
   }>;
 }
 
@@ -64,17 +72,23 @@ function makeKey(prefix: string) {
 export function ReceivingWorkspace({
   currentUserId,
   userRole,
+  permissions,
   initialPos,
   initialGrns,
 }: {
   currentUserId: string;
   userRole: Role;
+  permissions?: string[];
   initialPos: ReceivablePoRow[];
   initialGrns: GrnRow[];
 }) {
   const { pushToast } = useAppUi();
-  const canReceive = userRole === "ADMIN" || userRole === "STOREKEEPER";
-  const canVerifyDiscrepancy = userRole === "ADMIN" || userRole === "INVENTORY_MANAGER";
+  const canReceive = hasPermission(userRole, PERMISSIONS.GRN_RECEIVE, permissions);
+  const canVerifyDiscrepancy = hasPermission(
+    userRole,
+    PERMISSIONS.GRN_VERIFY_DISCREPANCY,
+    permissions,
+  );
 
   const [pos, setPos] = useState<ReceivablePoRow[]>(initialPos);
   const [grns, setGrns] = useState<GrnRow[]>(initialGrns);
@@ -320,10 +334,27 @@ export function ReceivingWorkspace({
               {pos.map((po) => (
                 <option key={po.id} value={po.id}>
                   {po.poNumber} — {po.supplier.name} → {po.warehouse.code} ({po.status})
+                  {po.dispatches && po.dispatches.length > 0
+                    ? ` [${po.dispatches.length} vendor dispatch notice]`
+                    : ""}
                 </option>
               ))}
             </select>
           </div>
+
+          {selectedPo?.dispatches && selectedPo.dispatches.length > 0 && (
+            <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
+              <span className="font-semibold">Incoming Supplier Dispatch Alert:</span>{" "}
+              {selectedPo.dispatches
+                .map(
+                  (d) =>
+                    `${d.dispatchNumber} via ${d.carrier} (Ref: ${d.trackingRef} — ${d.dispatchQtyInfo})`,
+                )
+                .join(" | ")}
+              . Will transition to <span className="font-mono font-semibold">RECEIVED_BY_WAREHOUSE</span>{" "}
+              on GRN confirmation.
+            </div>
+          )}
 
           {!selectedPo ? (
             <p className="rounded-lg border border-dashed border-zinc-200 p-6 text-center text-xs text-zinc-500 dark:border-[#292929]">

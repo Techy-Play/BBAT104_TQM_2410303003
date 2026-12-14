@@ -11,10 +11,13 @@ export default async function DashboardLayout({
 }) {
   let actor;
   try {
-    actor = await requireAuth();
+    actor = await requireAuth(undefined, {
+      resource: "LAYOUT /(dashboard)",
+      allowPendingPasswordReset: true,
+    });
   } catch (error) {
     if (error instanceof AuthError) {
-      redirect("/login");
+      redirect("/api/auth/session-reset");
     }
     throw error;
   }
@@ -25,7 +28,12 @@ export default async function DashboardLayout({
         id: actor.id,
         name: actor.name,
         email: actor.email,
+        username: actor.username,
         role: actor.role,
+        roleLabel: actor.roleLabel,
+        defaultRoute: actor.defaultRoute,
+        permissions: actor.permissions,
+        mustChangePassword: actor.mustChangePassword,
       }}
     >
       {children}

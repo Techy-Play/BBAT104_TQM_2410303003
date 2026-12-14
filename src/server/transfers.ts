@@ -367,9 +367,10 @@ export async function receiveStockTransferOp(
     const loss = item.dispatchedQty - rec.receivedQty;
     if (loss > 0) {
       hasTransitLoss = true;
-      if (!rec.discrepancyReason?.trim()) {
+      const trimmedReason = rec.discrepancyReason?.trim() ?? "";
+      if (trimmedReason.length < 5) {
         throw new DomainConflictError(
-          `Discrepancy reason is mandatory when receivedQty (${rec.receivedQty}) < dispatchedQty (${item.dispatchedQty}) for ${item.product.sku}.`,
+          `Provide a meaningful discrepancy reason (at least 5 characters) when receivedQty (${rec.receivedQty}) < dispatchedQty (${item.dispatchedQty}) for ${item.product.sku}.`,
         );
       }
     }

@@ -6,6 +6,7 @@ import { FormattedDateTime } from "@/components/ui/formatted-date";
 import { formatInteger, formatUtcDateTime } from "@/lib/format";
 import {
   handleApiError,
+  resolveDecisionSchema,
   resolveMaterialIssueSchema,
   ValidationError,
 } from "@/lib/validations";
@@ -111,6 +112,19 @@ describe("Milestone 7.4 — DEF-01, DEF-02, and OBS-01 Regression Tests", () => 
         }).success,
       ).toBe(true);
       expect(resolveMaterialIssueSchema.safeParse({ decision: "APPROVE" }).success).toBe(true);
+
+      // M4: Unified resolveDecisionSchema (PR, PO, Adjustment, Transfer) requires >= 5 char rejection reason
+      expect(resolveDecisionSchema.safeParse({ decision: "REJECT" }).success).toBe(false);
+      expect(
+        resolveDecisionSchema.safeParse({ decision: "REJECT", rejectionReason: "bad" }).success,
+      ).toBe(false);
+      expect(
+        resolveDecisionSchema.safeParse({
+          decision: "REJECT",
+          rejectionReason: "Vendor quote expired before approval",
+        }).success,
+      ).toBe(true);
+      expect(resolveDecisionSchema.safeParse({ decision: "APPROVE" }).success).toBe(true);
     });
   });
 });

@@ -1,10 +1,11 @@
 import { redirect } from "next/navigation";
+import { ForbiddenCard } from "@/components/forbidden-card";
 import {
   ReceivingWorkspace,
   type GrnRow,
   type ReceivablePoRow,
 } from "@/components/receiving-workspace";
-import { AuthError, requireAuth } from "@/lib/auth";
+import { AuthError, ForbiddenError, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 
@@ -13,11 +14,13 @@ export const dynamic = "force-dynamic";
 export default async function ReceivingPage() {
   let actor;
   try {
-    actor = await requireAuth(PERMISSIONS.PRODUCT_VIEW, {
-      resource: "PAGE /receiving",
-    });
+    actor = await requireAuth(
+      [PERMISSIONS.GRN_RECEIVE, PERMISSIONS.GRN_VERIFY_DISCREPANCY, PERMISSIONS.INVENTORY_VIEW],
+      { resource: "PAGE /receiving" },
+    );
   } catch (error) {
-    if (error instanceof AuthError) redirect("/login");
+    if (error instanceof AuthError) redirect("/api/auth/session-reset");
+    if (error instanceof ForbiddenError) return <ForbiddenCard message={error.message} />;
     throw error;
   }
 
@@ -31,6 +34,17 @@ export default async function ReceivingPage() {
         items: {
           include: {
             product: { select: { sku: true, name: true, unit: true } },
+          },
+        },
+        dispatches: {
+          where: { status: "SUBMITTED" },
+          orderBy: { createdAt: "desc" },
+          select: {
+            id: true,
+            dispatchNumber: true,
+            carrier: true,
+            trackingRef: true,
+            dispatchQtyInfo: true,
           },
         },
       },
@@ -73,6 +87,7 @@ export default async function ReceivingPage() {
       unitCost: Number(it.unitCost),
       product: it.product,
     })),
+    dispatches: po.dispatches,
   }));
 
   const initialGrns: GrnRow[] = grns.map((g) => ({
@@ -106,6 +121,7 @@ export default async function ReceivingPage() {
     <ReceivingWorkspace
       currentUserId={actor.id}
       userRole={actor.role}
+      permissions={actor.permissions}
       initialPos={initialPos}
       initialGrns={initialGrns}
     />

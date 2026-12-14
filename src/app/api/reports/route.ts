@@ -22,6 +22,7 @@ export async function GET(request: Request) {
     const parsed = reportQuerySchema.parse({
       type: searchParams.get("type") ?? undefined,
       format: searchParams.get("format") ?? undefined,
+      fullExport: searchParams.get("fullExport") ?? undefined,
       warehouseId: searchParams.get("warehouseId") ?? undefined,
       categoryId: searchParams.get("categoryId") ?? undefined,
       supplierId: searchParams.get("supplierId") ?? undefined,
@@ -30,6 +31,8 @@ export async function GET(request: Request) {
       q: searchParams.get("q") ?? undefined,
     });
 
+    const clientIp = getClientIp(request.headers);
+
     // Decision 1 (DEC-21): Enforce REPORTS_EXPORT server-side on CSV/XLSX/PDF exports.
     // STOREKEEPER has REPORTS_VIEW only and receives HTTP 403 + AuditLog(AUTH_DENIED).
     if (parsed.format !== "json") {
@@ -37,7 +40,6 @@ export async function GET(request: Request) {
         resource: `GET /api/reports?type=${parsed.type}&format=${parsed.format}`,
       });
 
-      const clientIp = getClientIp(request.headers);
       const [userLimit, ipLimit] = await Promise.all([
         checkDistributedRateLimit(`report-export:user:${actor.id}`, 20, 60 * 1000),
         checkDistributedRateLimit(`report-export:ip:${clientIp}`, 40, 60 * 1000),
@@ -61,6 +63,7 @@ export async function GET(request: Request) {
       dateFrom: parsed.dateFrom || undefined,
       dateTo: parsed.dateTo || undefined,
       q: parsed.q || undefined,
+      fullExport: parsed.format !== "json" || parsed.fullExport === "1",
     });
 
     if (parsed.format === "json") {
@@ -84,9 +87,17 @@ export async function GET(request: Request) {
         entityId: `${report.type}:${parsed.format.toUpperCase()}`,
         action: "REPORT_EXPORTED",
         actorId: actor.id,
-        reason: `Exported ${report.rows.length} rows of ${report.type} report as ${parsed.format.toUpperCase()}`,
+        ipAddress: clientIp,
+        reason: `Exported ${report.rows.length} of ${report.totalAvailable} matching rows of ${report.type} report as ${parsed.format.toUpperCase()}`,
       },
     });
+
+    const commonExportHeaders = {
+      "X-Content-Type-Options": "nosniff",
+      "X-Report-Total-Available": String(report.totalAvailable),
+      "X-Report-Row-Limit": String(report.rowLimit),
+      "X-Report-Truncated": report.isTruncated ? "true" : "false",
+    };
 
     if (parsed.format === "csv") {
       const buf = buildCsvBuffer(report.columns, report.rows);
@@ -95,7 +106,7 @@ export async function GET(request: Request) {
         headers: {
           "Content-Type": "text/csv; charset=utf-8",
           "Content-Disposition": `attachment; filename="${baseName}.csv"`,
-          "X-Content-Type-Options": "nosniff",
+          ...commonExportHeaders,
         },
       });
     }
@@ -114,7 +125,7 @@ export async function GET(request: Request) {
           "Content-Type":
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
           "Content-Disposition": `attachment; filename="${baseName}.xlsx"`,
-          "X-Content-Type-Options": "nosniff",
+          ...commonExportHeaders,
         },
       });
     }
@@ -130,7 +141,7 @@ export async function GET(request: Request) {
       headers: {
         "Content-Type": "application/pdf",
         "Content-Disposition": `attachment; filename="${baseName}.pdf"`,
-        "X-Content-Type-Options": "nosniff",
+        ...commonExportHeaders,
       },
     });
   } catch (error) {

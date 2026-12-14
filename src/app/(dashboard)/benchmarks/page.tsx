@@ -3,7 +3,8 @@ import {
   BenchmarksWorkspace,
   type BenchmarkRunRow,
 } from "@/components/benchmarks-workspace";
-import { AuthError, requireAuth } from "@/lib/auth";
+import { ForbiddenCard } from "@/components/forbidden-card";
+import { AuthError, ForbiddenError, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 import { getBenchmarkDatasetStatus } from "@/server/benchmarks";
@@ -17,7 +18,8 @@ export default async function BenchmarksPage() {
       resource: "PAGE /benchmarks",
     });
   } catch (error) {
-    if (error instanceof AuthError) redirect("/login");
+    if (error instanceof AuthError) redirect("/api/auth/session-reset");
+    if (error instanceof ForbiddenError) return <ForbiddenCard message={error.message} />;
     throw error;
   }
 
@@ -40,6 +42,7 @@ export default async function BenchmarksPage() {
   return (
     <BenchmarksWorkspace
       userRole={actor.role}
+      permissions={actor.permissions}
       initialDatasets={datasets}
       initialRuns={initialRuns}
     />

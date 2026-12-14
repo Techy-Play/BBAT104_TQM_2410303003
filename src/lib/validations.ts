@@ -1,27 +1,65 @@
-import { AdjustmentType, ProductStatus, ProductUnit, Role, SupplierStatus } from "@prisma/client";
+import { AdjustmentType, PaymentMethod, ProductStatus, ProductUnit, Role, SupplierStatus } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { VALID_PERMISSION_SET } from "@/lib/rbac";
 
 export const loginSchema = z.object({
-  email: z.string().trim().email("Enter a valid email address.").toLowerCase(),
+  email: z
+    .string()
+    .trim()
+    .min(3, "Enter your email address or username.")
+    .max(120)
+    .toLowerCase(),
   password: z.string().min(6, "Password must be at least 6 characters."),
 });
+
+const optionalTrimmedText = (maxLen: number) =>
+  z
+    .string()
+    .trim()
+    .max(maxLen)
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined));
 
 export const createUserSchema = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters.").max(100),
   email: z.string().trim().email("Enter a valid email address.").toLowerCase(),
+  username: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9._-]{3,40}$/, "Username must be 3–40 characters (letters, numbers, ., _, -).")
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
+  department: optionalTrimmedText(80),
   password: z
     .string()
     .min(8, "Password must be at least 8 characters.")
     .max(100),
-  role: z.nativeEnum(Role),
+  role: z.nativeEnum(Role).optional().default("STOREKEEPER"),
+  customRoleId: z.string().uuid().optional().nullable(),
+  supplierId: z.string().uuid().optional().nullable(),
   isActive: z.boolean().optional().default(true),
+  mustChangePassword: z.boolean().optional().default(false),
 });
 
 export const updateUserSchema = z.object({
   name: z.string().trim().min(2).max(100).optional(),
+  email: z.string().trim().email().toLowerCase().optional(),
+  username: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9._-]{3,40}$/, "Username must be 3–40 characters.")
+    .optional()
+    .nullable()
+    .or(z.literal("").transform(() => null)),
+  department: z.string().trim().max(80).optional().nullable(),
   role: z.nativeEnum(Role).optional(),
+  customRoleId: z.string().uuid().optional().nullable(),
+  supplierId: z.string().uuid().optional().nullable(),
   isActive: z.boolean().optional(),
+  mustChangePassword: z.boolean().optional(),
   newPassword: z.string().min(8).max(100).optional(),
   revokeSessions: z.boolean().optional(),
 });
@@ -177,10 +215,23 @@ export const createMaterialIssueSchema = z.object({
     .min(1, "Select at least one item to issue."),
 });
 
-export const resolveDecisionSchema = z.object({
-  decision: z.enum(["APPROVE", "REJECT"]),
-  rejectionReason: z.string().trim().max(300).optional(),
-});
+export const resolveDecisionSchema = z
+  .object({
+    decision: z.enum(["APPROVE", "REJECT"]),
+    rejectionReason: z.string().trim().max(300).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.decision === "REJECT") {
+      const reason = data.rejectionReason?.trim() ?? "";
+      if (reason.length < 5) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["rejectionReason"],
+          message: "Provide a meaningful rejection reason (at least 5 characters).",
+        });
+      }
+    }
+  });
 
 export const resolveMaterialIssueSchema = z
   .object({
@@ -385,6 +436,7 @@ export const REPORT_TYPES = [
   "movements",
   "low_stock",
   "purchases",
+  "sales",
   "user_activity",
 ] as const;
 
@@ -393,6 +445,7 @@ export const REPORT_FORMATS = ["json", "csv", "xlsx", "pdf"] as const;
 export const reportQuerySchema = z.object({
   type: z.enum(REPORT_TYPES).default("stock"),
   format: z.enum(REPORT_FORMATS).default("json"),
+  fullExport: z.enum(["0", "1"]).optional().default("0"),
   warehouseId: z.string().uuid().optional().or(z.literal("")),
   categoryId: z.string().uuid().optional().or(z.literal("")),
   supplierId: z.string().uuid().optional().or(z.literal("")),
@@ -441,4 +494,120 @@ export const updatePdcaSchema = z.object({
   checkText: z.string().trim().max(500).optional(),
   actText: z.string().trim().max(500).optional(),
   measuredMetric: z.string().trim().max(140).optional(),
+});
+
+const validPermissionListSchema = z
+  .array(
+    z.string().refine((val) => VALID_PERMISSION_SET.has(val), {
+      message: "Invalid permission identifier.",
+    }),
+  )
+  .max(100);
+
+export const createCustomRoleSchema = z.object({
+  name: z.string().trim().min(2, "Role name must be at least 2 characters.").max(60),
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z][A-Z0-9_]{1,39}$/, "Role code must be uppercase letters/numbers/underscores.")
+    .optional(),
+  description: z.string().trim().max(240).optional().default(""),
+  defaultRoute: z
+    .string()
+    .trim()
+    .regex(/^\/[a-z0-9\-/]*$/i, "Default route must start with '/'.")
+    .optional()
+    .default("/"),
+  permissions: validPermissionListSchema,
+});
+
+export const updateCustomRoleSchema = z.object({
+  name: z.string().trim().min(2).max(60).optional(),
+  description: z.string().trim().max(240).optional(),
+  defaultRoute: z
+    .string()
+    .trim()
+    .regex(/^\/[a-z0-9\-/]*$/i)
+    .optional(),
+  isActive: z.boolean().optional(),
+  permissions: validPermissionListSchema.optional(),
+});
+
+export const changeOwnPasswordSchema = z.object({
+  currentPassword: z.string().min(6, "Current password is required."),
+  newPassword: z.string().min(8, "New password must be at least 8 characters.").max(100),
+});
+
+export const createPosSaleSchema = z.object({
+  warehouseId: z.string().uuid("Select a billing warehouse."),
+  customerName: z.string().trim().min(2, "Customer name is required.").max(120),
+  customerContact: z.string().trim().max(80).optional().default(""),
+  paymentMethod: z.nativeEnum(PaymentMethod).default("CASH"),
+  taxRate: z.coerce.number().min(0, "Tax rate cannot be negative.").max(28, "Tax rate cannot exceed 28%.").optional().default(0),
+  notes: z.string().trim().max(240).optional().default(""),
+  idempotencyKey: z.string().trim().min(8).max(80).optional(),
+  items: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        qty: z.coerce.number().int().positive("Quantity must be at least 1."),
+      }),
+    )
+    .min(1, "Add at least one item to bill."),
+});
+
+export const createPosReturnSchema = z.object({
+  posSaleId: z.string().uuid("Select a valid POS sale."),
+  reason: z.string().trim().min(5, "Provide a meaningful return reason (at least 5 characters).").max(240),
+  idempotencyKey: z.string().trim().min(8).max(80).optional(),
+  items: z
+    .array(
+      z.object({
+        posSaleItemId: z.string().uuid(),
+        returnQty: z.coerce.number().int().positive("Return quantity must be at least 1."),
+      }),
+    )
+    .min(1, "Select at least one item to return."),
+});
+
+export const createCustomerOrderSchema = z.object({
+  warehouseId: z.string().uuid("Select a fulfillment warehouse."),
+  notes: z.string().trim().max(240).optional().default(""),
+  idempotencyKey: z.string().trim().min(8).max(80).optional(),
+  items: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        qty: z.coerce.number().int().positive("Quantity must be at least 1."),
+      }),
+    )
+    .min(1, "Select at least one product to order."),
+});
+
+export const resolveCustomerOrderSchema = z
+  .object({
+    decision: z.enum(["APPROVE_FULFILL", "REJECT", "MARK_PAID", "WAIVE_PAYMENT"]),
+    rejectionReason: z.string().trim().max(240).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.decision === "REJECT") {
+      const reason = data.rejectionReason?.trim() ?? "";
+      if (reason.length < 5) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["rejectionReason"],
+          message: "Provide a rejection reason of at least 5 characters.",
+        });
+      }
+    }
+  });
+
+export const createSupplierDispatchSchema = z.object({
+  poId: z.string().uuid("Select a Purchase Order."),
+  carrier: z.string().trim().min(2, "Carrier name is required.").max(80),
+  trackingRef: z.string().trim().min(2, "Tracking or challan reference is required.").max(80),
+  dispatchQtyInfo: z.string().trim().min(3, "Specify dispatched item quantities.").max(300),
+  notes: z.string().trim().max(240).optional().default(""),
+  idempotencyKey: z.string().trim().min(8).max(80).optional(),
 });

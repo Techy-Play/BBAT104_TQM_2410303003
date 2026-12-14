@@ -1,35 +1,62 @@
 import { PrismaClient, type ProductUnit } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { DEMO_ACCOUNTS } from "../src/lib/demo-accounts";
+import { ensureSystemRolesSynced } from "../src/server/rbac-service";
 import { applyStockMovements } from "../src/server/stock-engine";
 
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log("Seeding StockFlow baseline + Milestone 3 catalog...");
+  console.log("Seeding StockFlow baseline, custom RBAC roles, and stakeholder demo accounts...");
 
-  // 1. Seed 4 independent demo accounts
+  // 0. Sync all predefined CustomRole records & baseline permissions
+  await ensureSystemRolesSynced();
+  const dbRoles = await prisma.customRole.findMany({ select: { id: true, code: true } });
+  const roleIdByCode = new Map(dbRoles.map((r) => [r.code, r.id]));
+
+  // 1. Seed stakeholder demo accounts safely without overwriting existing user passwords
   const seededUsers: Record<string, string> = {};
   for (const account of DEMO_ACCOUNTS) {
-    const passwordHash = await bcrypt.hash(account.password, 10);
-    const user = await prisma.user.upsert({
-      where: { email: account.email },
-      update: {
-        name: account.name,
-        role: account.role,
-        passwordHash,
-        isActive: true,
+    const customRoleId = roleIdByCode.get(account.role) ?? null;
+    const existingUser = await prisma.user.findFirst({
+      where: {
+        OR: [{ email: account.email }, { username: account.username }],
       },
-      create: {
-        email: account.email,
-        name: account.name,
-        role: account.role,
-        passwordHash,
-        isActive: true,
-        tokenVersion: 1,
-      },
+      select: { id: true },
     });
-    seededUsers[account.role] = user.id;
+
+    if (existingUser) {
+      const updated = await prisma.user.update({
+        where: { id: existingUser.id },
+        data: {
+          name: account.name,
+          username: account.username,
+          department: account.department,
+          role: account.role,
+          customRoleId,
+          isActive: true,
+        },
+        select: { id: true },
+      });
+      seededUsers[account.role] = updated.id;
+    } else {
+      const passwordHash = await bcrypt.hash(account.password, 10);
+      const created = await prisma.user.create({
+        data: {
+          email: account.email,
+          username: account.username,
+          name: account.name,
+          department: account.department,
+          role: account.role,
+          customRoleId,
+          passwordHash,
+          isActive: true,
+          tokenVersion: 1,
+        },
+        select: { id: true },
+      });
+      seededUsers[account.role] = created.id;
+    }
   }
 
   const adminId = seededUsers.ADMIN!;
@@ -488,6 +515,53 @@ async function main() {
         },
       ],
     });
+  }
+
+  // 8. Bind vendor1 SUPPLIER account to SUP-APEX and seed sample APPROVED PO for Supplier Portal
+  const apexSupplierId = supplierMap["SUP-APEX"];
+  const purchaseUserId = seededUsers.PURCHASE_MANAGER ?? adminId;
+  const vendorUserId = seededUsers.SUPPLIER;
+  if (apexSupplierId && vendorUserId) {
+    await prisma.user.update({
+      where: { id: vendorUserId },
+      data: { supplierId: apexSupplierId },
+    });
+
+    const existingVendorPo = await prisma.purchaseOrder.findUnique({
+      where: { poNumber: "PO-SEED-APEX-01" },
+      select: { id: true },
+    });
+    if (!existingVendorPo) {
+      const firstApexProduct = await prisma.product.findFirst({
+        where: { sku: "EL-PROX-101" },
+        select: { id: true, costPrice: true },
+      });
+      if (firstApexProduct && warehouseMap["WH-MAIN"]) {
+        const unitCost = Number(firstApexProduct.costPrice);
+        await prisma.purchaseOrder.create({
+          data: {
+            poNumber: "PO-SEED-APEX-01",
+            supplierId: apexSupplierId,
+            warehouseId: warehouseMap["WH-MAIN"],
+            status: "APPROVED",
+            totalAmount: unitCost * 20,
+            createdById: purchaseUserId,
+            approvedById: adminId,
+            approvedAt: new Date(),
+            notes: "Seeded APPROVED PO for Supplier Portal demonstration",
+            items: {
+              create: [
+                {
+                  productId: firstApexProduct.id,
+                  orderedQty: 20,
+                  unitCost,
+                },
+              ],
+            },
+          },
+        });
+      }
+    }
   }
 
   console.log("Seed completed successfully.");
