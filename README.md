@@ -18,10 +18,14 @@ StockFlow is a multi-user inventory operations and TQM platform featuring an **i
 | **M2** | Next.js foundation, Prisma schema + Neon PostgreSQL migrations, Auth.js JWT + `tokenVersion`, RBAC, 4 demo accounts | Complete |
 | **M3** | Products, suppliers, atomic stock engine, threshold issues/adjustments, ledger reconciliation | Complete |
 | **M4** | PR -> PO -> Partial GRN + discrepancy verification, Global WAC, 4-stage warehouse transfers | Complete |
-| **M5** | Q13 advanced search & sorting, `Ctrl+K` quick search, `EXPLAIN ANALYZE` telemetry, isolated `1K`/`10K`/`25K` benchmarks, `PROPOSED` presets, consistent loading UX | Complete |
+| **M5 (Q13)** | Q13 advanced search & sorting, `Ctrl+K` quick search, `EXPLAIN ANALYZE` telemetry, isolated `1K`/`10K`/`25K` benchmarks, `PROPOSED` presets, consistent loading UX | Complete |
 | **M6** | Live Dashboard Recharts analytics, 6 operational reports + CSV/XLSX/PDF exports, In-App TQM Hub | Complete |
 | **M7** | Auth.js host/redirect fix, route loading progress & responsive fixes, deployment checklist, final docs & regression gates | Complete |
-| **M8** | Monochrome dark theme, resizable workspaces, StockFlow branding + `login-05` + Demo panel, and installable PWA | Complete (Local) |
+| **M8** | Monochrome dark theme, resizable workspaces, StockFlow branding + `login-05` + Demo panel, and installable PWA | Complete |
+| **M9–M13** | Dynamic RBAC (`CustomRole`), POS Billing (`Ctrl+I`) & returns, B2B Customer & Supplier Portals, Security Hardening | Complete |
+| **M14.1–M14.5** | Multi-tenant Store isolation (`SUPER_ADMIN`, `SF-MAIN`, `TZ-001`), store-scoped constraints & cross-store IDOR hardening | Complete |
+| **M5 (AP)** | Supplier Invoice recording, PO + GRN + Invoice 3-way matching, variance holds, non-self-approval, AP payment tracking | Complete |
+| **M10 (Alerts)** | Focused role/store Notification Bell + `/notifications` Notification Centre (filters, search, pagination, clear-read) | Complete |
 
 ---
 
@@ -55,9 +59,9 @@ TQM/Project/
 │   │   └── api/                   # REST endpoints with requireAuth() RBAC & Zod validation
 │   ├── components/                # AppShell, PwaProvider, QuickSearch, Resizable & workspaces
 │   ├── lib/                       # Auth, RBAC, PWA helpers, rate limiter, export sanitizer, EXPLAIN parser
-│   └── server/                    # Atomic stock engine, procurement, transfers, search, benchmarks, analytics, reports, TQM
+│   └── server/                    # Atomic stock engine, procurement, 3-way AP, transfers, search, benchmarks, analytics, reports, TQM, notifications
 ├── public/                        # Web App Manifest, Service Worker (sw.js), brand assets & app icons
-└── tests/                         # Unit (34 tests) & live Neon PostgreSQL integration (30 tests) suites
+└── tests/                         # Unit (49 tests) & live Neon PostgreSQL integration (42 tests) suites (91 total)
 ```
 
 ---
