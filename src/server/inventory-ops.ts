@@ -69,7 +69,7 @@ export async function createMaterialIssueOp(
   actor: { id: string; role: Role; storeId?: string | null },
   input: CreateMaterialIssueInput,
 ) {
-  const existingByKey = await prisma.materialIssue.findUnique({
+  const existingByKey = await prisma.materialIssue.findFirst({
     where: { idempotencyKey: input.idempotencyKey },
     select: { id: true, issueNumber: true },
   });
@@ -222,7 +222,7 @@ export async function createMaterialIssueOp(
     return createdIssue;
   } catch (err) {
     if (isUniqueConstraintError(err, "idempotencyKey")) {
-      const dupe = await prisma.materialIssue.findUnique({
+      const dupe = await prisma.materialIssue.findFirst({
         where: { idempotencyKey: input.idempotencyKey },
         select: { id: true, issueNumber: true },
       });
@@ -237,7 +237,7 @@ export async function createMaterialIssueOp(
 }
 
 export async function resolveMaterialIssueOp(
-  actor: { id: string; role: Role },
+  actor: { id: string; role: Role; storeId?: string | null },
   issueId: string,
   decision: "APPROVE" | "REJECT",
   rejectionReason?: string,
@@ -258,6 +258,9 @@ export async function resolveMaterialIssueOp(
 
   if (!issue) {
     throw new DomainConflictError("Material issue not found.");
+  }
+  if (actor.storeId && issue.storeId !== actor.storeId) {
+    throw new ForbiddenError("Cross-store access denied for this material issue.");
   }
   if (issue.status !== "PENDING_APPROVAL") {
     throw new DomainConflictError(`Issue ${issue.issueNumber} is already ${issue.status}.`);
@@ -397,7 +400,7 @@ export async function createMaterialReturnOp(
     ) => Promise<R>;
   },
 ) {
-  const existingByKey = await prisma.materialReturn.findUnique({
+  const existingByKey = await prisma.materialReturn.findFirst({
     where: { idempotencyKey: input.idempotencyKey },
     select: { id: true, returnNumber: true },
   });
@@ -413,7 +416,7 @@ export async function createMaterialReturnOp(
     return await runStockTransaction(async (tx) => {
       const issue = await tx.materialIssue.findUnique({
         where: { id: input.issueId },
-        select: { id: true, issueNumber: true, warehouseId: true, status: true },
+        select: { id: true, storeId: true, issueNumber: true, warehouseId: true, status: true },
       });
 
       if (!issue) {
@@ -482,6 +485,7 @@ export async function createMaterialReturnOp(
 
       const createdReturn = await tx.materialReturn.create({
         data: {
+          storeId: issue.storeId,
           returnNumber,
           issueId: issue.id,
           warehouseId: issue.warehouseId,
@@ -541,7 +545,7 @@ export async function createMaterialReturnOp(
     }, txOptions);
   } catch (err) {
     if (isUniqueConstraintError(err, "idempotencyKey")) {
-      const dupe = await prisma.materialReturn.findUnique({
+      const dupe = await prisma.materialReturn.findFirst({
         where: { idempotencyKey: input.idempotencyKey },
         select: { id: true, returnNumber: true },
       });
@@ -559,7 +563,7 @@ export async function createStockAdjustmentOp(
   actor: { id: string; role: Role },
   input: CreateAdjustmentInput,
 ) {
-  const existingByKey = await prisma.stockAdjustment.findUnique({
+  const existingByKey = await prisma.stockAdjustment.findFirst({
     where: { idempotencyKey: input.idempotencyKey },
     select: { id: true, adjNumber: true },
   });
@@ -660,7 +664,7 @@ export async function createStockAdjustmentOp(
     return createdAdj;
   } catch (err) {
     if (isUniqueConstraintError(err, "idempotencyKey")) {
-      const dupe = await prisma.stockAdjustment.findUnique({
+      const dupe = await prisma.stockAdjustment.findFirst({
         where: { idempotencyKey: input.idempotencyKey },
         select: { id: true, adjNumber: true },
       });
@@ -675,7 +679,7 @@ export async function createStockAdjustmentOp(
 }
 
 export async function resolveStockAdjustmentOp(
-  actor: { id: string; role: Role; permissions?: Permission[] },
+  actor: { id: string; role: Role; permissions?: Permission[]; storeId?: string | null },
   adjId: string,
   decision: "APPROVE" | "REJECT",
   rejectionReason?: string,
@@ -689,6 +693,9 @@ export async function resolveStockAdjustmentOp(
 
   if (!adj) {
     throw new DomainConflictError("Stock adjustment request not found.");
+  }
+  if (actor.storeId && adj.storeId !== actor.storeId) {
+    throw new ForbiddenError("Cross-store access denied for this stock adjustment.");
   }
   if (adj.status !== "PENDING") {
     throw new DomainConflictError(`Adjustment ${adj.adjNumber} is already ${adj.status}.`);

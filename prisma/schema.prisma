@@ -358,15 +358,17 @@ model AuditLog {
 
 model Category {
   id          String   @id @default(uuid())
-  storeId     String?
-  code        String   @unique
-  name        String   @unique
+  storeId     String
+  code        String
+  name        String
   description String?
   createdAt   DateTime @default(now())
 
   products Product[]
-  store    Store?    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store    Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
+  @@unique([storeId, code])
+  @@unique([storeId, name])
   @@index([storeId])
 }
 
@@ -374,7 +376,7 @@ model Supplier {
   id            String         @id @default(uuid())
   storeId       String?
   linkedStoreId String?
-  code          String         @unique
+  code          String
   name          String
   contactPerson String
   email         String
@@ -392,6 +394,7 @@ model Supplier {
   store             Store?             @relation("StoreSuppliers", fields: [storeId], references: [id], onDelete: Cascade)
   linkedStore       Store?             @relation("SupplierLinkedStore", fields: [linkedStoreId], references: [id], onDelete: SetNull)
 
+  @@unique([storeId, code])
   @@index([status, name])
   @@index([storeId, status])
   @@index([linkedStoreId])
@@ -399,9 +402,9 @@ model Supplier {
 
 model Product {
   id                  String        @id @default(uuid())
-  storeId             String?
-  sku                 String        @unique
-  barcode             String?       @unique
+  storeId             String
+  sku                 String
+  barcode             String?
   name                String
   description         String?
   categoryId          String
@@ -420,7 +423,7 @@ model Product {
   category          Category              @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   preferredSupplier Supplier?             @relation(fields: [preferredSupplierId], references: [id], onDelete: SetNull)
   createdBy         User                  @relation(fields: [createdById], references: [id], onDelete: Restrict)
-  store             Store?                @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store             Store                 @relation(fields: [storeId], references: [id], onDelete: Cascade)
   stockBalances     StockBalance[]
   stockMovements    StockMovement[]
   prItems           PurchaseRequestItem[]
@@ -434,6 +437,8 @@ model Product {
   posReturnItems     PosReturnItem[]
   customerOrderItems CustomerOrderItem[]
 
+  @@unique([storeId, sku])
+  @@unique([storeId, barcode])
   @@index([categoryId, status])
   @@index([preferredSupplierId])
   @@index([createdAt(sort: Desc), id])
@@ -445,9 +450,9 @@ model Product {
 
 model Warehouse {
   id        String   @id @default(uuid())
-  storeId   String?
-  code      String   @unique
-  name      String   @unique
+  storeId   String
+  code      String
+  name      String
   address   String?
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
@@ -467,8 +472,10 @@ model Warehouse {
   posSales          PosSale[]
   posReturns        PosReturn[]
   customerOrders    CustomerOrder[]
-  store             Store?              @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store             Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
+  @@unique([storeId, code])
+  @@unique([storeId, name])
   @@index([storeId, isActive])
 }
 
@@ -488,7 +495,7 @@ model WarehouseLocation {
 
 model StockBalance {
   id                String   @id @default(uuid())
-  storeId           String?
+  storeId           String
   productId         String
   warehouseId       String
   defaultLocationId String?
@@ -498,7 +505,7 @@ model StockBalance {
   product         Product            @relation(fields: [productId], references: [id], onDelete: Restrict)
   warehouse       Warehouse          @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   defaultLocation WarehouseLocation? @relation(fields: [defaultLocationId], references: [id], onDelete: SetNull)
-  store           Store?             @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store           Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@unique([productId, warehouseId])
   @@index([warehouseId, quantityOnHand])
@@ -507,8 +514,8 @@ model StockBalance {
 
 model StockMovement {
   id               String            @id @default(uuid())
-  storeId          String?
-  movementNumber   String            @unique
+  storeId          String
+  movementNumber   String
   productId        String
   warehouseId      String
   locationId       String?
@@ -533,8 +540,9 @@ model StockMovement {
   location    WarehouseLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
   performedBy User               @relation("MovementPerformer", fields: [performedById], references: [id], onDelete: Restrict)
   approvedBy  User?              @relation("MovementApprover", fields: [approvedById], references: [id], onDelete: SetNull)
-  store       Store?             @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store       Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
+  @@unique([storeId, movementNumber])
   @@index([productId, warehouseId, createdAt(sort: Desc)])
   @@index([referenceDocType, referenceDocId])
   @@index([storeId, createdAt(sort: Desc)])
@@ -543,10 +551,10 @@ model StockMovement {
 
 model PurchaseRequest {
   id              String                @id @default(uuid())
-  storeId         String?
-  prNumber        String                @unique
+  storeId         String
+  prNumber        String
   warehouseId     String
-  idempotencyKey  String?               @unique
+  idempotencyKey  String?
   status          PurchaseRequestStatus @default(PENDING_APPROVAL)
   notes           String?
   requestedById   String
@@ -561,8 +569,10 @@ model PurchaseRequest {
   approvedBy    User?                 @relation("PRApprover", fields: [approvedById], references: [id], onDelete: SetNull)
   items         PurchaseRequestItem[]
   purchaseOrder PurchaseOrder?
-  store         Store?                @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store         Store                 @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
+  @@unique([storeId, prNumber])
+  @@unique([storeId, idempotencyKey])
   @@index([status, createdAt(sort: Desc)])
   @@index([storeId, status])
 }
@@ -582,12 +592,12 @@ model PurchaseRequestItem {
 
 model PurchaseOrder {
   id                   String              @id @default(uuid())
-  storeId              String?
-  poNumber             String              @unique
+  storeId              String
+  poNumber             String
   prId                 String?             @unique
   supplierId           String
   warehouseId          String
-  idempotencyKey       String?             @unique
+  idempotencyKey       String?
   status               PurchaseOrderStatus @default(PENDING_APPROVAL)
   expectedDeliveryDate DateTime?
   totalAmount          Decimal             @db.Decimal(14, 2)
@@ -607,8 +617,10 @@ model PurchaseOrder {
   items         PurchaseOrderItem[]
   goodsReceipts GoodsReceipt[]
   dispatches    SupplierDispatch[]
-  store         Store?              @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store         Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
+  @@unique([storeId, poNumber])
+  @@unique([storeId, idempotencyKey])
   @@index([status, createdAt(sort: Desc)])
   @@index([supplierId])
   @@index([storeId, status])
@@ -631,11 +643,11 @@ model PurchaseOrderItem {
 
 model GoodsReceipt {
   id             String             @id @default(uuid())
-  storeId        String?
-  grnNumber      String             @unique
+  storeId        String
+  grnNumber      String
   poId           String
   warehouseId    String
-  idempotencyKey String             @unique
+  idempotencyKey String
   status         GoodsReceiptStatus @default(CONFIRMED)
   receivedById   String
   verifiedById   String?
@@ -648,8 +660,10 @@ model GoodsReceipt {
   receivedBy User               @relation("GRNReceiver", fields: [receivedById], references: [id], onDelete: Restrict)
   verifiedBy User?              @relation("GRNVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
   items      GoodsReceiptItem[]
-  store      Store?             @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store      Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
+  @@unique([storeId, grnNumber])
+  @@unique([storeId, idempotencyKey])
   @@index([poId, receivedAt(sort: Desc)])
   @@index([status])
   @@index([storeId, status])
@@ -680,12 +694,12 @@ model GoodsReceiptItem {
 
 model MaterialIssue {
   id                  String              @id @default(uuid())
-  storeId             String?
-  issueNumber         String              @unique
+  storeId             String
+  issueNumber         String
   warehouseId         String
   recipientDepartment String
   recipientName       String?
-  idempotencyKey      String              @unique
+  idempotencyKey      String
   status              MaterialIssueStatus @default(COMPLETED)
   requiresApproval    Boolean             @default(false)
   totalQty            Int                 @default(0)
@@ -702,8 +716,10 @@ model MaterialIssue {
   approvedBy User?               @relation("IssueApprover", fields: [approvedById], references: [id], onDelete: SetNull)
   items      MaterialIssueItem[]
   returns    MaterialReturn[]
-  store      Store?              @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store      Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
+  @@unique([storeId, issueNumber])
+  @@unique([storeId, idempotencyKey])
   @@index([warehouseId, issuedAt(sort: Desc)])
   @@index([status, issuedAt(sort: Desc)])
   @@index([storeId, status])
@@ -724,11 +740,11 @@ model MaterialIssueItem {
 
 model MaterialReturn {
   id             String   @id @default(uuid())
-  storeId        String?
-  returnNumber   String   @unique
+  storeId        String
+  returnNumber   String
   issueId        String
   warehouseId    String
-  idempotencyKey String   @unique
+  idempotencyKey String
   reason         String
   returnedById   String
   returnedAt     DateTime @default(now())
@@ -737,8 +753,10 @@ model MaterialReturn {
   warehouse  Warehouse            @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   returnedBy User                 @relation(fields: [returnedById], references: [id], onDelete: Restrict)
   items      MaterialReturnItem[]
-  store      Store?               @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store      Store                @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
+  @@unique([storeId, returnNumber])
+  @@unique([storeId, idempotencyKey])
   @@index([storeId, returnedAt(sort: Desc)])
 }
 
@@ -756,15 +774,15 @@ model MaterialReturnItem {
 
 model StockAdjustment {
   id                    String         @id @default(uuid())
-  storeId               String?
-  adjNumber             String         @unique
+  storeId               String
+  adjNumber             String
   warehouseId           String
   productId             String
   type                  AdjustmentType
   quantity              Int
   estimatedValue        Decimal        @db.Decimal(12, 2)
   requiresAdminApproval Boolean        @default(false)
-  idempotencyKey        String         @unique
+  idempotencyKey        String
   reason                String
   status                ApprovalStatus @default(PENDING)
   requestedById         String
@@ -777,21 +795,23 @@ model StockAdjustment {
   product     Product   @relation(fields: [productId], references: [id], onDelete: Restrict)
   requestedBy User      @relation("AdjRequester", fields: [requestedById], references: [id], onDelete: Restrict)
   approvedBy  User?     @relation("AdjApprover", fields: [approvedById], references: [id], onDelete: SetNull)
-  store       Store?    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store       Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
+  @@unique([storeId, adjNumber])
+  @@unique([storeId, idempotencyKey])
   @@index([status, createdAt(sort: Desc)])
   @@index([storeId, status])
 }
 
 model StockTransfer {
   id                     String         @id @default(uuid())
-  storeId                String?
-  transferNumber         String         @unique
+  storeId                String
+  transferNumber         String
   sourceWarehouseId      String
   destinationWarehouseId String
-  idempotencyKey         String?        @unique
-  dispatchIdempotencyKey String?        @unique
-  receiveIdempotencyKey  String?        @unique
+  idempotencyKey         String?
+  dispatchIdempotencyKey String?
+  receiveIdempotencyKey  String?
   status                 TransferStatus @default(REQUESTED)
   rejectionReason        String?
   notes                  String?
@@ -811,8 +831,12 @@ model StockTransfer {
   dispatchedBy         User?               @relation("TransferDispatcher", fields: [dispatchedById], references: [id], onDelete: SetNull)
   receivedBy           User?               @relation("TransferReceiver", fields: [receivedById], references: [id], onDelete: SetNull)
   items                StockTransferItem[]
-  store                Store?              @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store                Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
+  @@unique([storeId, transferNumber])
+  @@unique([storeId, idempotencyKey])
+  @@unique([storeId, dispatchIdempotencyKey])
+  @@unique([storeId, receiveIdempotencyKey])
   @@index([status, requestedAt(sort: Desc)])
   @@index([storeId, status])
 }
@@ -1034,9 +1058,9 @@ enum DispatchStatus {
 
 model PosSale {
   id              String        @id @default(uuid())
-  storeId         String?
-  saleNumber      String        @unique
-  invoiceNumber   String        @unique
+  storeId         String
+  saleNumber      String
+  invoiceNumber   String
   warehouseId     String
   customerName    String
   customerContact String?
@@ -1047,15 +1071,18 @@ model PosSale {
   totalAmount     Decimal       @db.Decimal(14, 2)
   notes           String?
   cashierId       String
-  idempotencyKey  String        @unique
+  idempotencyKey  String
   createdAt       DateTime      @default(now())
 
   warehouse Warehouse     @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   cashier   User          @relation(fields: [cashierId], references: [id], onDelete: Restrict)
   items     PosSaleItem[]
   returns   PosReturn[]
-  store     Store?        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store     Store         @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
+  @@unique([storeId, saleNumber])
+  @@unique([storeId, invoiceNumber])
+  @@unique([storeId, idempotencyKey])
   @@index([cashierId, createdAt(sort: Desc)])
   @@index([warehouseId, createdAt(sort: Desc)])
   @@index([storeId, createdAt(sort: Desc)])
@@ -1079,22 +1106,24 @@ model PosSaleItem {
 
 model PosReturn {
   id             String   @id @default(uuid())
-  storeId        String?
-  returnNumber   String   @unique
+  storeId        String
+  returnNumber   String
   posSaleId      String
   warehouseId    String
   reason         String
   refundAmount   Decimal  @db.Decimal(14, 2)
   processedById  String
-  idempotencyKey String   @unique
+  idempotencyKey String
   createdAt      DateTime @default(now())
 
   posSale     PosSale         @relation(fields: [posSaleId], references: [id], onDelete: Restrict)
   warehouse   Warehouse       @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   processedBy User            @relation("PosReturnProcessor", fields: [processedById], references: [id], onDelete: Restrict)
   items       PosReturnItem[]
-  store       Store?          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store       Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
+  @@unique([storeId, returnNumber])
+  @@unique([storeId, idempotencyKey])
   @@index([posSaleId, createdAt(sort: Desc)])
   @@index([storeId])
 }
@@ -1116,10 +1145,10 @@ model PosReturnItem {
 
 model CustomerOrder {
   id              String                @id @default(uuid())
-  storeId         String?
+  storeId         String
   buyerStoreId    String?
-  orderNumber     String                @unique
-  invoiceNumber   String                @unique
+  orderNumber     String
+  invoiceNumber   String
   customerId      String
   warehouseId     String
   status          CustomerOrderStatus   @default(PENDING_APPROVAL)
@@ -1130,7 +1159,7 @@ model CustomerOrder {
   approvedById    String?
   approvedAt      DateTime?
   cancelledAt     DateTime?
-  idempotencyKey  String                @unique
+  idempotencyKey  String
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
 
@@ -1138,9 +1167,12 @@ model CustomerOrder {
   approvedBy User?               @relation("CustomerOrderApprover", fields: [approvedById], references: [id], onDelete: SetNull)
   warehouse  Warehouse           @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   items      CustomerOrderItem[]
-  store      Store?              @relation("SellerStoreOrders", fields: [storeId], references: [id], onDelete: Cascade)
+  store      Store               @relation("SellerStoreOrders", fields: [storeId], references: [id], onDelete: Cascade)
   buyerStore Store?              @relation("BuyerStoreOrders", fields: [buyerStoreId], references: [id], onDelete: SetNull)
 
+  @@unique([storeId, orderNumber])
+  @@unique([storeId, invoiceNumber])
+  @@unique([storeId, idempotencyKey])
   @@index([customerId, createdAt(sort: Desc)])
   @@index([status, createdAt(sort: Desc)])
   @@index([storeId, status])
@@ -1163,8 +1195,8 @@ model CustomerOrderItem {
 
 model SupplierDispatch {
   id             String         @id @default(uuid())
-  storeId        String?
-  dispatchNumber String         @unique
+  storeId        String
+  dispatchNumber String
   poId           String
   supplierId     String
   submittedById  String
@@ -1173,14 +1205,16 @@ model SupplierDispatch {
   dispatchQtyInfo String
   notes          String?
   status         DispatchStatus @default(SUBMITTED)
-  idempotencyKey String         @unique
+  idempotencyKey String
   createdAt      DateTime       @default(now())
 
   po          PurchaseOrder @relation(fields: [poId], references: [id], onDelete: Restrict)
   supplier    Supplier      @relation(fields: [supplierId], references: [id], onDelete: Restrict)
   submittedBy User          @relation(fields: [submittedById], references: [id], onDelete: Restrict)
-  store       Store?        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store       Store         @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
+  @@unique([storeId, dispatchNumber])
+  @@unique([storeId, idempotencyKey])
   @@index([supplierId, createdAt(sort: Desc)])
   @@index([poId])
   @@index([storeId])

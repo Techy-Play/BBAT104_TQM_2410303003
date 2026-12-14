@@ -159,7 +159,8 @@ export const HOUSE_OF_QUALITY_MATRIX = [
   },
 ] as const;
 
-export async function getTqmOverview() {
+export async function getTqmOverview(storeId?: string | null) {
+  const storeFilter = storeId ? { storeId } : {};
   const [
     fmeaItems,
     defects,
@@ -174,6 +175,7 @@ export async function getTqmOverview() {
       include: { _count: { select: { defects: true } } },
     }),
     prisma.defectLog.findMany({
+      where: storeFilter,
       orderBy: { createdAt: "desc" },
       include: {
         reportedBy: { select: { id: true, name: true, role: true } },
@@ -181,14 +183,16 @@ export async function getTqmOverview() {
       },
     }),
     prisma.pdcaAction.findMany({
+      where: storeFilter,
       orderBy: { createdAt: "desc" },
       include: {
         owner: { select: { id: true, name: true, role: true } },
         defectLog: { select: { id: true, defectCode: true, title: true } },
       },
     }),
-    runStockReconciliation(),
+    runStockReconciliation(storeId),
     prisma.goodsReceiptItem.aggregate({
+      where: storeId ? { grn: { storeId } } : undefined,
       _sum: {
         receivedQty: true,
         acceptedQty: true,
@@ -196,7 +200,7 @@ export async function getTqmOverview() {
         rejectedQty: true,
       },
     }),
-    prisma.auditLog.count({ where: { action: "AUTH_DENIED" } }),
+    prisma.auditLog.count({ where: { ...storeFilter, action: "AUTH_DENIED" } }),
     prisma.performanceBenchmark.findMany({
       where: { datasetSize: 25000 },
       select: { searchMethod: true, avgDbMs: true },

@@ -40,7 +40,7 @@ export async function POST(request: Request) {
     }
 
     const posReturn = await runStockTransaction(async (tx) => {
-      const existing = await tx.posReturn.findUnique({
+      const existing = await tx.posReturn.findFirst({
         where: { idempotencyKey },
         select: { id: true, returnNumber: true },
       });

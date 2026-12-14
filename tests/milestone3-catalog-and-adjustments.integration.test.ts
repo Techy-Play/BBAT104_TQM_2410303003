@@ -34,7 +34,7 @@ describe("Milestone 3 Phase 3C/3D — Catalog, Inactive Guards & Threshold Adjus
       findDemoUserOrThrow("INVENTORY_MANAGER"),
       findDemoUserOrThrow("STOREKEEPER"),
       prisma.category.findFirstOrThrow(),
-      prisma.warehouse.findUniqueOrThrow({ where: { code: "WH-MAIN" } }),
+      prisma.warehouse.findFirstOrThrow({ where: { code: "WH-MAIN" } }),
     ]);
 
     adminUser = { id: admin.id, role: "ADMIN" };

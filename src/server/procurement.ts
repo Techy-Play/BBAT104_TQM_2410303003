@@ -1,6 +1,6 @@
 import { Prisma, type Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { assertNotSelfApproval } from "@/lib/rbac";
+import { assertNotSelfApproval, ForbiddenError } from "@/lib/rbac";
 import { notifyRoles, notifySupplierUsers, notifyUsersByIds } from "@/server/notifications";
 import {
   applyStockMovements,
@@ -76,7 +76,7 @@ export async function createPurchaseRequestOp(
     items: Array<{ productId: string; requestedQty: number }>;
   },
 ) {
-  const existing = await prisma.purchaseRequest.findUnique({
+  const existing = await prisma.purchaseRequest.findFirst({
     where: { idempotencyKey: input.idempotencyKey },
     select: { id: true, prNumber: true },
   });
@@ -176,7 +176,7 @@ export async function createPurchaseRequestOp(
     return created;
   } catch (err) {
     if (isUniqueConstraintError(err, "idempotencyKey")) {
-      const dupe = await prisma.purchaseRequest.findUnique({
+      const dupe = await prisma.purchaseRequest.findFirst({
         where: { idempotencyKey: input.idempotencyKey },
         select: { id: true, prNumber: true },
       });
@@ -191,17 +191,20 @@ export async function createPurchaseRequestOp(
 }
 
 export async function resolvePurchaseRequestOp(
-  actor: { id: string; role: Role },
+  actor: { id: string; role: Role; storeId?: string | null },
   prId: string,
   decision: "APPROVE" | "REJECT",
   rejectionReason?: string,
 ) {
   const pr = await prisma.purchaseRequest.findUnique({
     where: { id: prId },
-    select: { id: true, prNumber: true, status: true, requestedById: true },
+    select: { id: true, storeId: true, prNumber: true, status: true, requestedById: true },
   });
   if (!pr) {
     throw new DomainConflictError("Purchase Request not found.");
+  }
+  if (actor.storeId && pr.storeId !== actor.storeId) {
+    throw new ForbiddenError("Cross-store access denied for this Purchase Request.");
   }
   if (pr.status !== "PENDING_APPROVAL") {
     throw new DomainConflictError(`Purchase Request ${pr.prNumber} is already ${pr.status}.`);
@@ -280,7 +283,7 @@ export async function createPurchaseOrderOp(
     items: Array<{ productId: string; orderedQty: number; unitCost: number }>;
   },
 ) {
-  const existing = await prisma.purchaseOrder.findUnique({
+  const existing = await prisma.purchaseOrder.findFirst({
     where: { idempotencyKey: input.idempotencyKey },
     select: { id: true, poNumber: true },
   });
@@ -412,7 +415,7 @@ export async function createPurchaseOrderOp(
     return created;
   } catch (err) {
     if (isUniqueConstraintError(err, "idempotencyKey")) {
-      const dupe = await prisma.purchaseOrder.findUnique({
+      const dupe = await prisma.purchaseOrder.findFirst({
         where: { idempotencyKey: input.idempotencyKey },
         select: { id: true, poNumber: true },
       });
@@ -430,17 +433,20 @@ export async function createPurchaseOrderOp(
 }
 
 export async function resolvePurchaseOrderOp(
-  actor: { id: string; role: Role },
+  actor: { id: string; role: Role; storeId?: string | null },
   poId: string,
   decision: "APPROVE" | "REJECT",
   rejectionReason?: string,
 ) {
   const po = await prisma.purchaseOrder.findUnique({
     where: { id: poId },
-    select: { id: true, poNumber: true, status: true, createdById: true },
+    select: { id: true, storeId: true, poNumber: true, status: true, createdById: true },
   });
   if (!po) {
     throw new DomainConflictError("Purchase Order not found.");
+  }
+  if (actor.storeId && po.storeId !== actor.storeId) {
+    throw new ForbiddenError("Cross-store access denied for this Purchase Order.");
   }
   if (po.status !== "PENDING_APPROVAL") {
     throw new DomainConflictError(`Purchase Order ${po.poNumber} is already ${po.status}.`);
@@ -535,7 +541,7 @@ export async function createGoodsReceiptOp(
   },
   txOptions?: StockTxOptions,
 ) {
-  const existing = await prisma.goodsReceipt.findUnique({
+  const existing = await prisma.goodsReceipt.findFirst({
     where: { idempotencyKey: input.idempotencyKey },
     select: { id: true, grnNumber: true },
   });
@@ -551,9 +557,9 @@ export async function createGoodsReceiptOp(
     const created = await runStockTransaction(async (tx) => {
       const grnNumber = generateDocumentNumber("GRN");
       const poRows = await tx.$queryRaw<
-        Array<{ id: string; poNumber: string; warehouseId: string; status: string }>
+        Array<{ id: string; storeId: string; poNumber: string; warehouseId: string; status: string }>
       >`
-        SELECT "id", "poNumber", "warehouseId", "status"::text
+        SELECT "id", "storeId", "poNumber", "warehouseId", "status"::text
         FROM "PurchaseOrder"
         WHERE "id" = ${input.poId}
         FOR UPDATE
@@ -676,6 +682,7 @@ export async function createGoodsReceiptOp(
 
       const grn = await tx.goodsReceipt.create({
         data: {
+          storeId: po.storeId,
           grnNumber,
           poId: po.id,
           warehouseId: po.warehouseId,
@@ -809,7 +816,7 @@ export async function createGoodsReceiptOp(
     return created;
   } catch (err) {
     if (isUniqueConstraintError(err, "idempotencyKey")) {
-      const dupe = await prisma.goodsReceipt.findUnique({
+      const dupe = await prisma.goodsReceipt.findFirst({
         where: { idempotencyKey: input.idempotencyKey },
         select: { id: true, grnNumber: true },
       });
@@ -824,7 +831,7 @@ export async function createGoodsReceiptOp(
 }
 
 export async function verifyGrnDiscrepancyOp(
-  actor: { id: string; role: Role },
+  actor: { id: string; role: Role; storeId?: string | null },
   grnId: string,
   input: {
     notes?: string | null;
@@ -839,10 +846,13 @@ export async function verifyGrnDiscrepancyOp(
 ) {
   const preCheck = await prisma.goodsReceipt.findUnique({
     where: { id: grnId },
-    select: { id: true, grnNumber: true, status: true, receivedById: true },
+    select: { id: true, storeId: true, grnNumber: true, status: true, receivedById: true },
   });
   if (!preCheck) {
     throw new DomainConflictError("Goods Receipt (GRN) not found.");
+  }
+  if (actor.storeId && preCheck.storeId !== actor.storeId) {
+    throw new ForbiddenError("Cross-store access denied for this GRN.");
   }
   if (preCheck.status !== "DISCREPANCY_PENDING") {
     throw new DomainConflictError(

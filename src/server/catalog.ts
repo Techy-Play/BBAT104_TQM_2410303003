@@ -103,7 +103,7 @@ export async function createProductOp(
   return runStockTransaction(async (tx) => {
     const product = await tx.product.create({
       data: {
-        ...(storeId ? { storeId } : {}),
+        storeId: storeId ?? category.storeId,
         sku: input.sku,
         barcode: normalizedBarcode,
         name: input.name,
@@ -225,8 +225,11 @@ export async function updateProductOp(
         : null;
 
   if (nextBarcode && nextBarcode !== existing.barcode) {
-    const dupBc = await prisma.product.findUnique({
-      where: { barcode: nextBarcode },
+    const dupBc = await prisma.product.findFirst({
+      where: {
+        barcode: nextBarcode,
+        storeId: existing.storeId,
+      },
       select: { id: true },
     });
     if (dupBc) {

@@ -23,7 +23,7 @@ describe(
     beforeAll(async () => {
       const [im, elec] = await Promise.all([
         findDemoUserOrThrow("INVENTORY_MANAGER"),
-        prisma.category.findUniqueOrThrow({ where: { code: "ELEC" } }),
+        prisma.category.findFirstOrThrow({ where: { code: "ELEC" } }),
       ]);
       imUserId = im.id;
       elecCatId = elec.id;

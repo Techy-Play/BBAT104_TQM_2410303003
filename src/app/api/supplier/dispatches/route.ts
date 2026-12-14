@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { PERMISSIONS } from "@/lib/rbac";
@@ -76,7 +76,9 @@ export async function GET() {
       return NextResponse.json({ supplier, purchaseOrders, dispatches });
     }
 
+    const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
     const dispatches = await prisma.supplierDispatch.findMany({
+      where: storeId ? { storeId } : undefined,
       orderBy: { createdAt: "desc" },
       take: 40,
       include: {
@@ -115,7 +117,7 @@ export async function POST(request: Request) {
     const parsed = createSupplierDispatchSchema.parse(body);
     const idempotencyKey = parsed.idempotencyKey ?? `DSP-${randomUUID()}`;
 
-    const existing = await prisma.supplierDispatch.findUnique({
+    const existing = await prisma.supplierDispatch.findFirst({
       where: { idempotencyKey },
       select: { id: true, dispatchNumber: true },
     });
@@ -129,7 +131,7 @@ export async function POST(request: Request) {
     // Strict ownership verification: vendor can ONLY submit against POs assigned to their supplierId
     const po = await prisma.purchaseOrder.findUnique({
       where: { id: parsed.poId },
-      select: { id: true, poNumber: true, supplierId: true, status: true },
+      select: { id: true, storeId: true, poNumber: true, supplierId: true, status: true },
     });
 
     if (!po || po.supplierId !== actor.supplierId) {
@@ -158,6 +160,7 @@ export async function POST(request: Request) {
     const created = await runReliableTransaction(async (tx) => {
       const dispatch = await tx.supplierDispatch.create({
         data: {
+          storeId: po.storeId,
           dispatchNumber,
           poId: po.id,
           supplierId: actor.supplierId!,

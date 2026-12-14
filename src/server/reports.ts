@@ -13,6 +13,7 @@ export type ReportType =
 
 export interface ReportFilters {
   type: ReportType;
+  storeId?: string | null;
   warehouseId?: string;
   categoryId?: string;
   supplierId?: string;
@@ -57,11 +58,13 @@ export async function generateReport(filters: ReportFilters): Promise<GeneratedR
   const dateFilter = buildDateRangeFilter(filters.dateFrom, filters.dateTo);
   const queryTerm = filters.q?.trim().toLowerCase() ?? "";
   const rowLimit = filters.fullExport ? FULL_EXPORT_ROW_LIMIT : PREVIEW_ROW_LIMIT;
+  const storeFilter = filters.storeId ? { storeId: filters.storeId } : {};
 
   const t0 = performance.now();
 
   if (filters.type === "stock") {
     const stockWhere: Prisma.StockBalanceWhereInput = {
+      ...storeFilter,
       warehouseId: filters.warehouseId || undefined,
       product: {
         categoryId: filters.categoryId || undefined,
@@ -154,6 +157,7 @@ export async function generateReport(filters: ReportFilters): Promise<GeneratedR
 
   if (filters.type === "valuation") {
     const valWhere: Prisma.ProductWhereInput = {
+      ...storeFilter,
       categoryId: filters.categoryId || undefined,
       preferredSupplierId: filters.supplierId || undefined,
       ...(queryTerm
@@ -186,7 +190,12 @@ export async function generateReport(filters: ReportFilters): Promise<GeneratedR
       }),
       prisma.product.count({ where: valWhere }),
       prisma.stockTransferItem.findMany({
-        where: { transfer: { status: "DISPATCHED" } },
+        where: {
+          transfer: {
+            status: "DISPATCHED",
+            ...storeFilter,
+          },
+        },
         select: {
           productId: true,
           dispatchedQty: true,
@@ -262,6 +271,7 @@ export async function generateReport(filters: ReportFilters): Promise<GeneratedR
 
   if (filters.type === "movements") {
     const movWhere: Prisma.StockMovementWhereInput = {
+      ...storeFilter,
       warehouseId: filters.warehouseId || undefined,
       createdAt: dateFilter,
       product: {
@@ -340,6 +350,7 @@ export async function generateReport(filters: ReportFilters): Promise<GeneratedR
   if (filters.type === "low_stock") {
     const products = await prisma.product.findMany({
       where: {
+        ...storeFilter,
         status: "ACTIVE",
         categoryId: filters.categoryId || undefined,
         preferredSupplierId: filters.supplierId || undefined,
@@ -418,6 +429,7 @@ export async function generateReport(filters: ReportFilters): Promise<GeneratedR
 
   if (filters.type === "purchases") {
     const poWhere: Prisma.PurchaseOrderWhereInput = {
+      ...storeFilter,
       supplierId: filters.supplierId || undefined,
       warehouseId: filters.warehouseId || undefined,
       createdAt: dateFilter,
@@ -501,6 +513,7 @@ export async function generateReport(filters: ReportFilters): Promise<GeneratedR
 
   if (filters.type === "sales") {
     const posWhere: Prisma.PosSaleWhereInput = {
+      ...storeFilter,
       warehouseId: filters.warehouseId || undefined,
       createdAt: dateFilter,
       ...(queryTerm
@@ -514,6 +527,7 @@ export async function generateReport(filters: ReportFilters): Promise<GeneratedR
         : {}),
     };
     const orderWhere: Prisma.CustomerOrderWhereInput = {
+      ...storeFilter,
       warehouseId: filters.warehouseId || undefined,
       createdAt: dateFilter,
       ...(queryTerm
@@ -633,6 +647,7 @@ export async function generateReport(filters: ReportFilters): Promise<GeneratedR
 
   // user_activity
   const auditWhere: Prisma.AuditLogWhereInput = {
+    ...storeFilter,
     createdAt: dateFilter,
     ...(queryTerm
       ? {

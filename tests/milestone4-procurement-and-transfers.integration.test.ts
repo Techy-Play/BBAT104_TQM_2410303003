@@ -54,8 +54,8 @@ describe(
         findDemoUserOrThrow("STOREKEEPER"),
         prisma.category.findFirstOrThrow(),
         prisma.supplier.findFirstOrThrow({ where: { status: "ACTIVE" } }),
-        prisma.warehouse.findUniqueOrThrow({ where: { code: "WH-MAIN" } }),
-        prisma.warehouse.findUniqueOrThrow({ where: { code: "WH-NORTH" } }),
+        prisma.warehouse.findFirstOrThrow({ where: { code: "WH-MAIN" } }),
+        prisma.warehouse.findFirstOrThrow({ where: { code: "WH-NORTH" } }),
       ]);
 
       adminUser = { id: admin.id, role: "ADMIN" };

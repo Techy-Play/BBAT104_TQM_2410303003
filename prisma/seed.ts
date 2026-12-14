@@ -156,9 +156,10 @@ async function main() {
   const warehouseMap: Record<string, string> = {};
   for (const wh of warehouseDefs) {
     const createdWh = await prisma.warehouse.upsert({
-      where: { code: wh.code },
+      where: { storeId_code: { storeId: sfMainStore.id, code: wh.code } },
       update: { name: wh.name, address: wh.address, isActive: true },
       create: {
+        storeId: sfMainStore.id,
         code: wh.code,
         name: wh.name,
         address: wh.address,
@@ -198,9 +199,9 @@ async function main() {
   const categoryMap: Record<string, string> = {};
   for (const cat of categoryDefs) {
     const createdCat = await prisma.category.upsert({
-      where: { code: cat.code },
+      where: { storeId_code: { storeId: sfMainStore.id, code: cat.code } },
       update: { name: cat.name, description: cat.description },
-      create: cat,
+      create: { ...cat, storeId: sfMainStore.id },
     });
     categoryMap[cat.code] = createdCat.id;
   }
@@ -239,7 +240,7 @@ async function main() {
   const supplierMap: Record<string, string> = {};
   for (const sup of supplierDefs) {
     const createdSup = await prisma.supplier.upsert({
-      where: { code: sup.code },
+      where: { storeId_code: { storeId: sfMainStore.id, code: sup.code } },
       update: {
         name: sup.name,
         contactPerson: sup.contactPerson,
@@ -249,7 +250,7 @@ async function main() {
         leadTimeDays: sup.leadTimeDays,
         status: "ACTIVE",
       },
-      create: sup,
+      create: { ...sup, storeId: sfMainStore.id },
     });
     supplierMap[sup.code] = createdSup.id;
   }
@@ -454,7 +455,7 @@ async function main() {
 
   for (const item of productSeeds) {
     const existing = await prisma.product.findUnique({
-      where: { sku: item.sku },
+      where: { storeId_sku: { storeId: sfMainStore.id, sku: item.sku } },
       select: { id: true },
     });
     if (existing) {
@@ -464,6 +465,7 @@ async function main() {
     await prisma.$transaction(async (tx) => {
       const product = await tx.product.create({
         data: {
+          storeId: sfMainStore.id,
           sku: item.sku,
           barcode: item.barcode,
           name: item.name,
@@ -572,18 +574,19 @@ async function main() {
     });
 
     const existingVendorPo = await prisma.purchaseOrder.findUnique({
-      where: { poNumber: "PO-SEED-APEX-01" },
+      where: { storeId_poNumber: { storeId: sfMainStore.id, poNumber: "PO-SEED-APEX-01" } },
       select: { id: true },
     });
     if (!existingVendorPo) {
       const firstApexProduct = await prisma.product.findFirst({
-        where: { sku: "EL-PROX-101" },
+        where: { storeId: sfMainStore.id, sku: "EL-PROX-101" },
         select: { id: true, costPrice: true },
       });
       if (firstApexProduct && warehouseMap["WH-MAIN"]) {
         const unitCost = Number(firstApexProduct.costPrice);
         await prisma.purchaseOrder.create({
           data: {
+            storeId: sfMainStore.id,
             poNumber: "PO-SEED-APEX-01",
             supplierId: apexSupplierId,
             warehouseId: warehouseMap["WH-MAIN"],
@@ -624,7 +627,7 @@ async function main() {
       },
     });
     const tzCat = await prisma.category.upsert({
-      where: { code: "TZ-PERIPH" },
+      where: { storeId_code: { storeId: tzStore.id, code: "TZ-PERIPH" } },
       update: {},
       create: {
         storeId: tzStore.id,
@@ -651,7 +654,7 @@ async function main() {
     ];
     for (const p of tzProducts) {
       const createdProd = await prisma.product.upsert({
-        where: { sku: p.sku },
+        where: { storeId_sku: { storeId: tzStore.id, sku: p.sku } },
         update: {},
         create: {
           storeId: tzStore.id,
@@ -685,14 +688,6 @@ async function main() {
         ]);
       });
     }
-    await prisma.stockBalance.updateMany({
-      where: { warehouseId: tzWh.id, storeId: null },
-      data: { storeId: tzStore.id },
-    });
-    await prisma.stockMovement.updateMany({
-      where: { warehouseId: tzWh.id, storeId: null },
-      data: { storeId: tzStore.id },
-    });
   }
 
   console.log("Seed completed successfully.");

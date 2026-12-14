@@ -274,7 +274,10 @@ export async function applyStockMovements(
     }
 
     const movementNumber = generateDocumentNumber("MOV");
-    const movementStoreId = whStoreMap.get(entry.warehouseId) ?? null;
+    const movementStoreId = whStoreMap.get(entry.warehouseId);
+    if (!movementStoreId) {
+      throw new DomainConflictError(`Warehouse ${entry.warehouseId} is missing storeId.`);
+    }
     const movement = await tx.stockMovement.create({
       data: {
         storeId: movementStoreId,

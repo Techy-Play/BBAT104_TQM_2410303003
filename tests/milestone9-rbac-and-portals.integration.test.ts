@@ -41,6 +41,7 @@ vi.mock("@/lib/auth", async () => {
         name: true,
         role: true,
         customRoleId: true,
+        storeId: true,
         supplierId: true,
         isActive: true,
         mustChangePassword: true,
@@ -77,6 +78,8 @@ vi.mock("@/lib/auth", async () => {
       name: dbUser.name,
       role: dbUser.role,
       customRoleId: dbUser.customRoleId,
+      storeId: dbUser.storeId,
+      isSuperAdmin: dbUser.role === "SUPER_ADMIN",
       customRoleCode: effective.roleCode,
       customRoleName: effective.roleLabel,
       supplierId: dbUser.supplierId,
@@ -90,6 +93,8 @@ vi.mock("@/lib/auth", async () => {
   return {
     AuthError: rbacMod.AuthError,
     ForbiddenError: rbacMod.ForbiddenError,
+    requireStoreScope: rbacMod.requireStoreScope,
+    assertRecordStore: rbacMod.assertRecordStore,
     requireAuth: requireAuthMock,
     getSessionActor: async () => requireAuthMock(),
   };
@@ -133,7 +138,7 @@ describe("Milestone 9 (M3/M6/M7) — Dynamic RBAC, Password Gate & Stakeholder P
 
   beforeAll(async () => {
     const [wh, cat, suppliers, admin] = await Promise.all([
-      prisma.warehouse.findUniqueOrThrow({ where: { code: "WH-MAIN" } }),
+      prisma.warehouse.findFirstOrThrow({ where: { code: "WH-MAIN" } }),
       prisma.category.findFirstOrThrow(),
       prisma.supplier.findMany({ where: { status: "ACTIVE" }, take: 2 }),
       findDemoUserOrThrow("ADMIN"),
@@ -150,6 +155,7 @@ describe("Milestone 9 (M3/M6/M7) — Dynamic RBAC, Password Gate & Stakeholder P
 
     const product = await prisma.product.create({
       data: {
+        storeId: wh.storeId,
         sku: `${testRunTag}-SKU`,
         name: `M9 Portal Verification Item ${testRunTag}`,
         categoryId,
@@ -588,8 +594,13 @@ describe("Milestone 9 (M3/M6/M7) — Dynamic RBAC, Password Gate & Stakeholder P
     const vendorUser = await findDemoUserOrThrow("SUPPLIER");
     const boundSupplierId = vendorUser.supplierId ?? supplierId;
 
+    const whForStore = await prisma.warehouse.findUniqueOrThrow({
+      where: { id: whMainId },
+      select: { storeId: true },
+    });
     const po = await prisma.purchaseOrder.create({
       data: {
+        storeId: whForStore.storeId,
         poNumber: generateDocumentNumber("PO"),
         supplierId: boundSupplierId,
         warehouseId: whMainId,
@@ -614,6 +625,7 @@ describe("Milestone 9 (M3/M6/M7) — Dynamic RBAC, Password Gate & Stakeholder P
     if (otherSupplierId !== boundSupplierId) {
       const unownedPo = await prisma.purchaseOrder.create({
         data: {
+          storeId: whForStore.storeId,
           poNumber: generateDocumentNumber("PO"),
           supplierId: otherSupplierId,
           warehouseId: whMainId,

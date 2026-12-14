@@ -1,6 +1,6 @@
 import { Prisma, type Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { assertNotSelfApproval } from "@/lib/rbac";
+import { assertNotSelfApproval, ForbiddenError } from "@/lib/rbac";
 import { checkAndNotifyLowStock, notifyRoles, notifyUsersByIds } from "@/server/notifications";
 import {
   applyStockMovements,
@@ -34,7 +34,7 @@ export async function createStockTransferOp(
     throw new DomainConflictError("Source and destination warehouses must be different.");
   }
 
-  const existing = await prisma.stockTransfer.findUnique({
+  const existing = await prisma.stockTransfer.findFirst({
     where: { idempotencyKey: input.idempotencyKey },
     select: { id: true, transferNumber: true },
   });
@@ -143,7 +143,7 @@ export async function createStockTransferOp(
     return created;
   } catch (err) {
     if (isUniqueConstraintError(err, "idempotencyKey")) {
-      const dupe = await prisma.stockTransfer.findUnique({
+      const dupe = await prisma.stockTransfer.findFirst({
         where: { idempotencyKey: input.idempotencyKey },
         select: { id: true, transferNumber: true },
       });
@@ -158,17 +158,20 @@ export async function createStockTransferOp(
 }
 
 export async function resolveStockTransferOp(
-  actor: { id: string; role: Role },
+  actor: { id: string; role: Role; storeId?: string | null },
   transferId: string,
   decision: "APPROVE" | "REJECT",
   rejectionReason?: string,
 ) {
   const transfer = await prisma.stockTransfer.findUnique({
     where: { id: transferId },
-    select: { id: true, transferNumber: true, status: true, requestedById: true },
+    select: { id: true, storeId: true, transferNumber: true, status: true, requestedById: true },
   });
   if (!transfer) {
     throw new DomainConflictError("Stock Transfer not found.");
+  }
+  if (actor.storeId && transfer.storeId !== actor.storeId) {
+    throw new ForbiddenError("Cross-store access denied for this transfer.");
   }
   if (transfer.status !== "REQUESTED") {
     throw new DomainConflictError(
@@ -237,12 +240,12 @@ export async function resolveStockTransferOp(
 }
 
 export async function dispatchStockTransferOp(
-  actor: { id: string; role: Role },
+  actor: { id: string; role: Role; storeId?: string | null },
   transferId: string,
   dispatchIdempotencyKey: string,
   txOptions?: StockTxOptions,
 ) {
-  const existingByKey = await prisma.stockTransfer.findUnique({
+  const existingByKey = await prisma.stockTransfer.findFirst({
     where: { dispatchIdempotencyKey },
     select: { id: true, transferNumber: true },
   });
@@ -362,7 +365,7 @@ export async function dispatchStockTransferOp(
 }
 
 export async function receiveStockTransferOp(
-  actor: { id: string; role: Role },
+  actor: { id: string; role: Role; storeId?: string | null },
   transferId: string,
   input: {
     receiveIdempotencyKey: string;
@@ -373,7 +376,7 @@ export async function receiveStockTransferOp(
     }>;
   },
 ) {
-  const existingByKey = await prisma.stockTransfer.findUnique({
+  const existingByKey = await prisma.stockTransfer.findFirst({
     where: { receiveIdempotencyKey: input.receiveIdempotencyKey },
     select: { id: true, transferNumber: true },
   });

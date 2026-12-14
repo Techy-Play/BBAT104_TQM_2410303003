@@ -72,7 +72,7 @@ export async function POST(request: Request) {
     const idempotencyKey = parsed.idempotencyKey ?? `ORD-${randomUUID()}`;
 
     const order = await runStockTransaction(async (tx) => {
-      const existing = await tx.customerOrder.findUnique({
+      const existing = await tx.customerOrder.findFirst({
         where: { idempotencyKey },
         select: { id: true, orderNumber: true },
       });

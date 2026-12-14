@@ -43,8 +43,8 @@ describe("Milestone 3 Phase 3B — Atomic Stock Engine, Concurrency & Reconcilia
       findDemoUserOrThrow("STOREKEEPER"),
       prisma.category.findFirstOrThrow(),
       prisma.supplier.findFirstOrThrow(),
-      prisma.warehouse.findUniqueOrThrow({ where: { code: "WH-MAIN" } }),
-      prisma.warehouse.findUniqueOrThrow({ where: { code: "WH-NORTH" } }),
+      prisma.warehouse.findFirstOrThrow({ where: { code: "WH-MAIN" } }),
+      prisma.warehouse.findFirstOrThrow({ where: { code: "WH-NORTH" } }),
     ]);
 
     adminUser = { id: admin.id, role: "ADMIN" };
@@ -107,10 +107,15 @@ describe("Milestone 3 Phase 3B — Atomic Stock Engine, Concurrency & Reconcilia
     status?: "ACTIVE" | "INACTIVE";
     openingQty?: number;
   }) {
+    const wh = await prisma.warehouse.findUniqueOrThrow({
+      where: { id: whMainId },
+      select: { storeId: true },
+    });
     const sku = `TST-${randomUUID().slice(0, 8).toUpperCase()}`;
     const prod = await prisma.$transaction(async (tx) => {
       const created = await tx.product.create({
         data: {
+          storeId: wh.storeId,
           sku,
           name: `Test Product ${sku}`,
           categoryId,
@@ -255,7 +260,7 @@ describe("Milestone 3 Phase 3B — Atomic Stock Engine, Concurrency & Reconcilia
       prisma.stockBalance.findUniqueOrThrow({
         where: { productId_warehouseId: { productId: prodB.id, warehouseId: whMainId } },
       }),
-      prisma.materialIssue.findUnique({ where: { idempotencyKey: key } }),
+      prisma.materialIssue.findFirst({ where: { idempotencyKey: key } }),
       prisma.stockMovement.count({
         where: { productId: { in: [prodA.id, prodB.id] }, type: "ISSUE_OUT" },
       }),
@@ -458,9 +463,14 @@ describe("Milestone 3 Phase 3B — Atomic Stock Engine, Concurrency & Reconcilia
     }
 
     // 4. Transfer dispatch (-10 from WH-MAIN) & receipt (+8 to WH-NORTH, 2 TRANSIT_LOSS)
+    const trfWh = await prisma.warehouse.findUniqueOrThrow({
+      where: { id: whMainId },
+      select: { storeId: true },
+    });
     const transfer = await prisma.$transaction(async (tx) => {
       const t = await tx.stockTransfer.create({
         data: {
+          storeId: trfWh.storeId,
           transferNumber: `TRF-${randomUUID().slice(0, 6).toUpperCase()}`,
           sourceWarehouseId: whMainId,
           destinationWarehouseId: whNorthId,
@@ -607,7 +617,7 @@ describe("Milestone 3 Phase 3B — Atomic Stock Engine, Concurrency & Reconcilia
     });
     expect(balAfterRollback.quantityOnHand).toBe(15);
     expect(
-      await prisma.materialReturn.findUnique({ where: { idempotencyKey: failedKey } }),
+      await prisma.materialReturn.findFirst({ where: { idempotencyKey: failedKey } }),
     ).toBeNull();
 
     // 2. First attempt hits P2028 after running inside real tx; retry succeeds cleanly once

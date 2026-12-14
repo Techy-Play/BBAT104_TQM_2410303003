@@ -76,12 +76,15 @@ export interface DashboardAnalyticsPayload {
  * Aggregates live operational inventory analytics strictly from Neon PostgreSQL.
  * Never fabricates stock movement trends, turnover ratios, or product velocity.
  */
-export async function getDashboardAnalytics(): Promise<DashboardAnalyticsPayload> {
+export async function getDashboardAnalytics(
+  storeId?: string | null,
+): Promise<DashboardAnalyticsPayload> {
   const since30d = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const storeFilter = storeId ? { storeId } : {};
 
   const [movements30d, recentRaw, products] = await Promise.all([
     prisma.stockMovement.findMany({
-      where: { createdAt: { gte: since30d } },
+      where: { ...storeFilter, createdAt: { gte: since30d } },
       select: {
         productId: true,
         type: true,
@@ -91,6 +94,7 @@ export async function getDashboardAnalytics(): Promise<DashboardAnalyticsPayload
       orderBy: { createdAt: "asc" },
     }),
     prisma.stockMovement.findMany({
+      where: storeFilter,
       orderBy: { createdAt: "desc" },
       take: 8,
       select: {
@@ -106,7 +110,7 @@ export async function getDashboardAnalytics(): Promise<DashboardAnalyticsPayload
       },
     }),
     prisma.product.findMany({
-      where: { status: "ACTIVE" },
+      where: { ...storeFilter, status: "ACTIVE" },
       select: {
         id: true,
         sku: true,

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, requireStoreScope } from "@/lib/auth";
 import {
   buildCsvBuffer,
   buildPdfBuffer,
@@ -17,6 +17,7 @@ export async function GET(request: Request) {
     const actor = await requireAuth(PERMISSIONS.REPORTS_VIEW, {
       resource: "GET /api/reports",
     });
+    const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
 
     const { searchParams } = new URL(request.url);
     const parsed = reportQuerySchema.parse({
@@ -57,6 +58,7 @@ export async function GET(request: Request) {
 
     const report = await generateReport({
       type: parsed.type,
+      storeId,
       warehouseId: parsed.warehouseId || undefined,
       categoryId: parsed.categoryId || undefined,
       supplierId: parsed.supplierId || undefined,

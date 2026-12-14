@@ -90,7 +90,7 @@ export default async function WorkspaceOverviewPage() {
             },
           })
         : Promise.resolve([]),
-      canSeeInventory ? getDashboardAnalytics() : Promise.resolve(null),
+      canSeeInventory ? getDashboardAnalytics(storeId) : Promise.resolve(null),
     ]);
 
   let totalValuation = 0;
