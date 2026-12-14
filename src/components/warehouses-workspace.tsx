@@ -2,10 +2,12 @@
 
 import type { Role } from "@prisma/client";
 import { hasPermission, PERMISSIONS } from "@/lib/rbac";
-import { ArrowRight, Building2, Check, Send, Truck, X } from "lucide-react";
-import { useCallback, useState } from "react";
+import { ArrowRight, Building2, Check, Search, Send, Truck, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useCallback, useMemo, useState } from "react";
 import { useAppUi } from "@/components/providers";
 import { RejectReasonDialog } from "@/components/reject-reason-dialog";
+import { FormattedDateTime } from "@/components/ui/formatted-date";
 import { LoadingButton } from "@/components/ui/loading";
 
 export interface WarehouseCard {
@@ -23,6 +25,7 @@ interface ActiveProductOption {
   sku: string;
   name: string;
   unit: string;
+  stockByWarehouse?: Record<string, number>;
 }
 
 export interface TransferRow {
@@ -36,6 +39,9 @@ export interface TransferRow {
     | "RECEIVED_WITH_DISCREPANCY"
     | "REJECTED";
   requestedAt: string;
+  approvedAt?: string | null;
+  dispatchedAt?: string | null;
+  receivedAt?: string | null;
   sourceWarehouse: { id: string; code: string; name: string };
   destinationWarehouse: { id: string; code: string; name: string };
   requestedBy: { id: string; name: string; role: Role };
@@ -84,6 +90,7 @@ export function WarehousesWorkspace({
   activeProducts: ActiveProductOption[];
   initialTransfers: TransferRow[];
 }) {
+  const router = useRouter();
   const { pushToast } = useAppUi();
 
   const canRequest = hasPermission(userRole, PERMISSIONS.TRANSFER_REQUEST, permissions);
@@ -97,8 +104,8 @@ export function WarehousesWorkspace({
   const [transfers, setTransfers] = useState<TransferRow[]>(initialTransfers);
   const [sourceWhId, setSourceWhId] = useState(warehouses[0]?.id ?? "");
   const [destWhId, setDestWhId] = useState(warehouses[1]?.id ?? warehouses[0]?.id ?? "");
-  const [prodId, setProdId] = useState(activeProducts[0]?.id ?? "");
-  const [qty, setQty] = useState("10");
+  const [productSearch, setProductSearch] = useState("");
+  const [selectedItems, setSelectedItems] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState("");
   const [trfKey, setTrfKey] = useState(() => makeKey("trf"));
   const [creating, setCreating] = useState(false);
@@ -113,11 +120,56 @@ export function WarehousesWorkspace({
   const [submittingReceive, setSubmittingReceive] = useState(false);
 
   const reloadTransfers = useCallback(async () => {
-    const res = await fetch("/api/warehouses/transfers");
+    const res = await fetch("/api/warehouses/transfers", { cache: "no-store" });
     if (res.ok) {
       setTransfers((await res.json()).transfers);
     }
-  }, []);
+    router.refresh();
+  }, [router]);
+
+  const filteredActiveProducts = useMemo(() => {
+    const q = productSearch.trim().toLowerCase();
+    if (!q) return activeProducts;
+    return activeProducts.filter(
+      (p) => p.sku.toLowerCase().includes(q) || p.name.toLowerCase().includes(q),
+    );
+  }, [activeProducts, productSearch]);
+
+  const selectedList = useMemo(
+    () =>
+      Object.entries(selectedItems).map(([productId, rawQty]) => ({
+        productId,
+        requestedQty: Number(rawQty),
+      })),
+    [selectedItems],
+  );
+
+  const totalSelectedUnits = useMemo(
+    () =>
+      selectedList.reduce(
+        (sum, it) => sum + (Number.isFinite(it.requestedQty) && it.requestedQty > 0 ? it.requestedQty : 0),
+        0,
+      ),
+    [selectedList],
+  );
+
+  function toggleProduct(productId: string) {
+    setSelectedItems((prev) => {
+      if (productId in prev) {
+        const next = { ...prev };
+        delete next[productId];
+        return next;
+      }
+      return { ...prev, [productId]: "1" };
+    });
+  }
+
+  function updateSelectedQty(productId: string, value: string) {
+    setSelectedItems((prev) => ({
+      ...prev,
+      [productId]: value,
+    }));
+  }
 
   const inTransitUnits = transfers
     .filter((t) => t.status === "DISPATCHED")
@@ -148,6 +200,26 @@ export function WarehousesWorkspace({
 
   async function handleCreateTransfer(e: React.FormEvent) {
     e.preventDefault();
+    if (selectedList.length === 0) {
+      pushToast({
+        type: "error",
+        title: "No items selected",
+        message: "Select at least one product using the checkboxes.",
+      });
+      return;
+    }
+    const invalidItem = selectedList.find(
+      (it) => !Number.isInteger(it.requestedQty) || it.requestedQty < 1,
+    );
+    if (invalidItem) {
+      pushToast({
+        type: "error",
+        title: "Invalid quantity",
+        message: "Every selected product must have a whole-number quantity of at least 1.",
+      });
+      return;
+    }
+
     setCreating(true);
     try {
       const res = await fetch("/api/warehouses/transfers", {
@@ -158,7 +230,7 @@ export function WarehousesWorkspace({
           destinationWarehouseId: destWhId,
           idempotencyKey: trfKey,
           notes,
-          items: [{ productId: prodId, requestedQty: Number(qty) }],
+          items: selectedList,
         }),
       });
       const data = await res.json();
@@ -169,8 +241,10 @@ export function WarehousesWorkspace({
       pushToast({
         type: "success",
         title: "Transfer requested",
-        message: data.transfer.transferNumber,
+        message: `${data.transfer.transferNumber} (${selectedList.length} item${selectedList.length === 1 ? "" : "s"})`,
       });
+      setSelectedItems({});
+      setProductSearch("");
       setNotes("");
       setTrfKey(makeKey("trf"));
       await reloadTransfers();
@@ -388,29 +462,83 @@ export function WarehousesWorkspace({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium">Active Product *</label>
-              <select
-                value={prodId}
-                onChange={(e) => setProdId(e.target.value)}
-                className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
-              >
-                {activeProducts.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.sku} — {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium">Requested Qty *</label>
-              <input
-                type="number"
-                min="1"
-                required
-                value={qty}
-                onChange={(e) => setQty(e.target.value)}
-                className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
-              />
+              <div className="flex items-center justify-between gap-2">
+                <label className="block text-xs font-medium">
+                  Active Products * ({selectedList.length} selected · {totalSelectedUnits} units)
+                </label>
+                {selectedList.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedItems({})}
+                    className="text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:text-[#A3A3A3] dark:hover:text-[#F5F5F5]"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+
+              <div className="relative mt-1.5">
+                <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-zinc-400" />
+                <input
+                  type="text"
+                  value={productSearch}
+                  onChange={(e) => setProductSearch(e.target.value)}
+                  placeholder="Filter items by SKU or name..."
+                  className="w-full rounded-md border border-zinc-300 bg-white py-1.5 pl-8 pr-2.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
+                />
+              </div>
+
+              <div className="mt-2 max-h-56 divide-y divide-zinc-200 overflow-y-auto rounded-md border border-zinc-200 dark:divide-[#292929] dark:border-[#292929]">
+                {filteredActiveProducts.length === 0 ? (
+                  <div className="px-3 py-4 text-center text-[11px] text-zinc-500">
+                    No active products match &ldquo;{productSearch}&rdquo;.
+                  </div>
+                ) : (
+                  filteredActiveProducts.map((p) => {
+                    const checked = p.id in selectedItems;
+                    const sourceAvail = p.stockByWarehouse?.[sourceWhId] ?? 0;
+                    return (
+                      <div
+                        key={p.id}
+                        className={`flex items-center justify-between gap-2 px-2.5 py-2 text-xs transition-colors ${
+                          checked ? "bg-zinc-50 dark:bg-[#1B1B1B]" : ""
+                        }`}
+                      >
+                        <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleProduct(p.id)}
+                            className="mt-0.5 h-3.5 w-3.5 rounded border-zinc-300 dark:border-[#404040]"
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-medium text-zinc-900 dark:text-[#F5F5F5]">
+                              {p.name}
+                            </span>
+                            <span className="block font-mono text-[10px] text-zinc-500 dark:text-[#A3A3A3]">
+                              {p.sku} · {sourceAvail} {p.unit} in source
+                            </span>
+                          </span>
+                        </label>
+                        {checked && (
+                          <div className="flex items-center gap-1">
+                            <span className="text-[10px] text-zinc-500">Qty</span>
+                            <input
+                              type="number"
+                              min="1"
+                              required
+                              aria-label={`Requested quantity for ${p.name}`}
+                              value={selectedItems[p.id]}
+                              onChange={(e) => updateSelectedQty(p.id, e.target.value)}
+                              className="w-16 rounded border border-zinc-300 bg-white px-2 py-1 text-right font-mono text-xs dark:border-[#292929] dark:bg-[#111111]"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
             </div>
             <div>
               <label className="block text-xs font-medium">Notes</label>
@@ -470,6 +598,24 @@ export function WarehousesWorkspace({
                           <div className="text-[11px] text-zinc-500">
                             By {t.requestedBy.name}
                           </div>
+                          <div className="mt-0.5 text-[10px] text-zinc-500 dark:text-[#737373]">
+                            Req: <FormattedDateTime value={t.requestedAt} />
+                          </div>
+                          {t.approvedAt && (
+                            <div className="text-[10px] text-zinc-500 dark:text-[#737373]">
+                              Appr: <FormattedDateTime value={t.approvedAt} />
+                            </div>
+                          )}
+                          {t.dispatchedAt && (
+                            <div className="text-[10px] text-zinc-500 dark:text-[#737373]">
+                              Disp: <FormattedDateTime value={t.dispatchedAt} />
+                            </div>
+                          )}
+                          {t.receivedAt && (
+                            <div className="text-[10px] text-zinc-500 dark:text-[#737373]">
+                              Rec: <FormattedDateTime value={t.receivedAt} />
+                            </div>
+                          )}
                         </td>
                         <td className="px-3 py-2.5 align-top">
                           <div className="flex items-center gap-1 font-mono font-semibold">

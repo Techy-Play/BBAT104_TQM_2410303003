@@ -16,6 +16,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { useAppUi } from "@/components/providers";
 import { RejectReasonDialog } from "@/components/reject-reason-dialog";
+import { FormattedDateTime } from "@/components/ui/formatted-date";
 import { LoadingButton } from "@/components/ui/loading";
 import { ResponsiveResizableSplit } from "@/components/ui/resizable";
 import type { ReconciliationSummary } from "@/server/reconciliation";
@@ -695,6 +696,9 @@ export function InventoryWorkspace({
                           <td className="px-3 py-2.5 align-top">
                             <div className="font-mono font-semibold">{iss.issueNumber}</div>
                             <div className="text-[11px] text-zinc-500">By {iss.issuedBy.name}</div>
+                            <div className="mt-0.5 text-[10px] text-zinc-500 dark:text-[#737373]">
+                              <FormattedDateTime value={iss.issuedAt} />
+                            </div>
                           </td>
                           <td className="px-3 py-2.5 align-top">
                             <div className="font-mono">{iss.warehouse.code}</div>
@@ -907,7 +911,12 @@ export function InventoryWorkspace({
                   ) : (
                     returnsList.map((r) => (
                       <tr key={r.id}>
-                        <td className="px-3 py-2.5 font-mono font-semibold">{r.returnNumber}</td>
+                        <td className="px-3 py-2.5 align-top">
+                          <div className="font-mono font-semibold">{r.returnNumber}</div>
+                          <div className="mt-0.5 text-[10px] text-zinc-500 dark:text-[#737373]">
+                            <FormattedDateTime value={r.returnedAt} />
+                          </div>
+                        </td>
                         <td className="px-3 py-2.5 font-mono text-[11px]">
                           {r.issue.issueNumber} ({r.warehouse.code})
                         </td>
@@ -1077,6 +1086,9 @@ export function InventoryWorkspace({
                             <div className="font-mono font-semibold">{adj.adjNumber}</div>
                             <div className="text-[11px] text-zinc-500">
                               By {adj.requestedBy.name}
+                            </div>
+                            <div className="mt-0.5 text-[10px] text-zinc-500 dark:text-[#737373]">
+                              <FormattedDateTime value={adj.createdAt} />
                             </div>
                           </td>
                           <td className="px-3 py-2.5 align-top">

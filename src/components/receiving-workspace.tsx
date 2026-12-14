@@ -5,6 +5,7 @@ import { hasPermission, PERMISSIONS } from "@/lib/rbac";
 import { AlertTriangle, CheckCircle2, ClipboardList, PackageCheck } from "lucide-react";
 import { useCallback, useState } from "react";
 import { useAppUi } from "@/components/providers";
+import { FormattedDateTime } from "@/components/ui/formatted-date";
 import { LoadingButton } from "@/components/ui/loading";
 
 export interface ReceivablePoRow {
@@ -510,6 +511,9 @@ export function ReceivingWorkspace({
                         <div className="font-mono font-semibold">{g.grnNumber}</div>
                         <div className="text-[11px] text-zinc-500">
                           By {g.receivedBy.name}
+                        </div>
+                        <div className="mt-0.5 text-[10px] text-zinc-500 dark:text-[#737373]">
+                          <FormattedDateTime value={g.receivedAt} />
                         </div>
                       </td>
                       <td className="px-3 py-2.5 align-top">

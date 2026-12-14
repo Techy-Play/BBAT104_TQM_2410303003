@@ -6,6 +6,7 @@ import { ArrowRightCircle, Check, FileText, Plus, ShoppingCart, X } from "lucide
 import { useCallback, useState } from "react";
 import { useAppUi } from "@/components/providers";
 import { RejectReasonDialog } from "@/components/reject-reason-dialog";
+import { FormattedDateTime } from "@/components/ui/formatted-date";
 import { LoadingButton } from "@/components/ui/loading";
 
 interface OptionRef {
@@ -454,6 +455,9 @@ export function PurchasesWorkspace({
                             <div className="text-[11px] text-zinc-500">
                               By {pr.requestedBy.name}
                             </div>
+                            <div className="mt-0.5 text-[10px] text-zinc-500 dark:text-[#737373]">
+                              <FormattedDateTime value={pr.createdAt} />
+                            </div>
                           </td>
                           <td className="px-3 py-2.5 align-top">
                             <div className="font-mono">{pr.warehouse.code}</div>
@@ -688,6 +692,9 @@ export function PurchasesWorkspace({
                             <div className="font-mono text-[11px] text-zinc-500">
                               {currencySymbol}
                               {po.totalAmount.toLocaleString("en-IN")}
+                            </div>
+                            <div className="mt-0.5 text-[10px] text-zinc-500 dark:text-[#737373]">
+                              <FormattedDateTime value={po.createdAt} />
                             </div>
                           </td>
                           <td className="px-3 py-2.5 align-top">

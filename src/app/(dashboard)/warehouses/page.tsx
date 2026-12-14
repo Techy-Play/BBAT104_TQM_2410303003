@@ -38,6 +38,7 @@ export default async function WarehousesPage() {
         locations: { orderBy: { code: "asc" }, select: { id: true, code: true, zone: true } },
         stockBalances: {
           select: {
+            productId: true,
             quantityOnHand: true,
             product: { select: { weightedAvgCost: true } },
           },
@@ -70,12 +71,15 @@ export default async function WarehousesPage() {
     }),
   ]);
 
+  const stockByProduct: Record<string, Record<string, number>> = {};
   const warehouses: WarehouseCard[] = rawWarehouses.map((w) => {
     let onHandUnits = 0;
     let onHandValuation = 0;
     for (const b of w.stockBalances) {
       onHandUnits += b.quantityOnHand;
       onHandValuation += b.quantityOnHand * Number(b.product.weightedAvgCost);
+      const prodStock = (stockByProduct[b.productId] ??= {});
+      prodStock[w.id] = b.quantityOnHand;
     }
     return {
       id: w.id,
@@ -88,11 +92,19 @@ export default async function WarehousesPage() {
     };
   });
 
+  const activeProductsWithStock = activeProducts.map((p) => ({
+    ...p,
+    stockByWarehouse: stockByProduct[p.id] ?? {},
+  }));
+
   const initialTransfers: TransferRow[] = rawTransfers.map((t) => ({
     id: t.id,
     transferNumber: t.transferNumber,
     status: t.status,
     requestedAt: t.requestedAt.toISOString(),
+    approvedAt: t.approvedAt?.toISOString() ?? null,
+    dispatchedAt: t.dispatchedAt?.toISOString() ?? null,
+    receivedAt: t.receivedAt?.toISOString() ?? null,
     sourceWarehouse: t.sourceWarehouse,
     destinationWarehouse: t.destinationWarehouse,
     requestedBy: t.requestedBy,
@@ -121,7 +133,7 @@ export default async function WarehousesPage() {
       permissions={actor.permissions}
       currencySymbol={settings?.currencySymbol ?? "₹"}
       warehouses={warehouses}
-      activeProducts={activeProducts}
+      activeProducts={activeProductsWithStock}
       initialTransfers={initialTransfers}
     />
   );
