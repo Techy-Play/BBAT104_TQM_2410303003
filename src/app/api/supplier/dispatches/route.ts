@@ -13,6 +13,7 @@ import {
   DomainConflictError,
   generateDocumentNumber,
 } from "@/server/stock-engine";
+import { notifyRoles, notifySupplierUsers } from "@/server/notifications";
 import { runReliableTransaction } from "@/server/db-tx";
 
 export async function GET() {
@@ -191,6 +192,26 @@ export async function POST(request: Request) {
       });
 
       return dispatch;
+    });
+
+    await notifyRoles(["STOREKEEPER", "PURCHASE_MANAGER"], {
+      category: "RECEIVING",
+      title: "Supplier Dispatch Notice",
+      message: `Dispatch ${created.dispatchNumber} submitted for ${po.poNumber} via ${created.carrier} (${created.trackingRef}).`,
+      href: "/receiving",
+      entityType: "SupplierDispatch",
+      entityId: created.id,
+      eventKey: `supplier-dispatch-ops:${created.id}`,
+    });
+
+    await notifySupplierUsers(actor.supplierId!, {
+      category: "SUPPLIER",
+      title: "Dispatch Notice Submitted",
+      message: `Dispatch ${created.dispatchNumber} for ${po.poNumber} has been recorded.`,
+      href: "/portal/supplier",
+      entityType: "SupplierDispatch",
+      entityId: created.id,
+      eventKey: `supplier-dispatch-ack:${created.id}`,
     });
 
     return NextResponse.json({ dispatch: created }, { status: 201 });

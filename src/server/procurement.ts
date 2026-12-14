@@ -1,6 +1,7 @@
 import { Prisma, type Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { assertNotSelfApproval } from "@/lib/rbac";
+import { notifyRoles, notifySupplierUsers, notifyUsersByIds } from "@/server/notifications";
 import {
   applyStockMovements,
   DomainConflictError,
@@ -119,7 +120,7 @@ export async function createPurchaseRequestOp(
   }
 
   try {
-    return await runStockTransaction(async (tx) => {
+    const created = await runStockTransaction(async (tx) => {
       const prNumber = generateDocumentNumber("PR");
       const pr = await tx.purchaseRequest.create({
         data: {
@@ -155,6 +156,19 @@ export async function createPurchaseRequestOp(
 
       return pr;
     });
+
+    await notifyRoles(["PURCHASE_MANAGER", "ADMIN"], {
+      category: "PROCUREMENT",
+      title: "New Purchase Request",
+      message: `${created.prNumber} submitted for approval (${input.items.length} item${input.items.length === 1 ? "" : "s"}).`,
+      href: "/purchases",
+      entityType: "PurchaseRequest",
+      entityId: created.id,
+      eventKey: `pr-created:${created.id}`,
+      excludeUserId: actor.id,
+    });
+
+    return created;
   } catch (err) {
     if (isUniqueConstraintError(err, "idempotencyKey")) {
       const dupe = await prisma.purchaseRequest.findUnique({
@@ -190,7 +204,7 @@ export async function resolvePurchaseRequestOp(
 
   assertNotSelfApproval(pr.requestedById, actor.id);
 
-  return runStockTransaction(async (tx) => {
+  const updated = await runStockTransaction(async (tx) => {
     const nextStatus = decision === "APPROVE" ? "APPROVED" : "REJECTED";
     const guard = await tx.purchaseRequest.updateMany({
       where: { id: prId, status: "PENDING_APPROVAL" },
@@ -222,6 +236,31 @@ export async function resolvePurchaseRequestOp(
 
     return tx.purchaseRequest.findUniqueOrThrow({ where: { id: pr.id } });
   });
+
+  await notifyUsersByIds([pr.requestedById], {
+    category: "PROCUREMENT",
+    title: decision === "APPROVE" ? "Purchase Request Approved" : "Purchase Request Rejected",
+    message: `${pr.prNumber} was ${decision === "APPROVE" ? "approved" : "rejected"}.`,
+    href: "/purchases",
+    entityType: "PurchaseRequest",
+    entityId: pr.id,
+    eventKey: `pr-resolved:${pr.id}:${updated.status}`,
+  });
+
+  if (decision === "APPROVE") {
+    await notifyRoles(["PURCHASE_MANAGER"], {
+      category: "PROCUREMENT",
+      title: "Approved PR Ready for PO",
+      message: `${pr.prNumber} is approved and ready to convert into a Purchase Order.`,
+      href: "/purchases",
+      entityType: "PurchaseRequest",
+      entityId: pr.id,
+      eventKey: `pr-ready-po:${pr.id}`,
+      excludeUserId: actor.id,
+    });
+  }
+
+  return updated;
 }
 
 export async function createPurchaseOrderOp(
@@ -299,7 +338,7 @@ export async function createPurchaseOrderOp(
   const normalizedPrId = input.prId?.trim() ? input.prId.trim() : null;
 
   try {
-    return await runStockTransaction(async (tx) => {
+    const created = await runStockTransaction(async (tx) => {
       const poNumber = generateDocumentNumber("PO");
       if (normalizedPrId) {
         const prGuard = await tx.purchaseRequest.updateMany({
@@ -351,6 +390,19 @@ export async function createPurchaseOrderOp(
 
       return po;
     });
+
+    await notifyRoles(["ADMIN"], {
+      category: "PROCUREMENT",
+      title: "PO Pending Approval",
+      message: `${created.poNumber} for ${supplier.name} requires Admin approval.`,
+      href: "/purchases",
+      entityType: "PurchaseOrder",
+      entityId: created.id,
+      eventKey: `po-created:${created.id}`,
+      excludeUserId: actor.id,
+    });
+
+    return created;
   } catch (err) {
     if (isUniqueConstraintError(err, "idempotencyKey")) {
       const dupe = await prisma.purchaseOrder.findUnique({
@@ -389,7 +441,7 @@ export async function resolvePurchaseOrderOp(
 
   assertNotSelfApproval(po.createdById, actor.id);
 
-  return runStockTransaction(async (tx) => {
+  const updated = await runStockTransaction(async (tx) => {
     const nextStatus = decision === "APPROVE" ? "APPROVED" : "CANCELLED";
     const guard = await tx.purchaseOrder.updateMany({
       where: { id: poId, status: "PENDING_APPROVAL" },
@@ -421,6 +473,39 @@ export async function resolvePurchaseOrderOp(
 
     return tx.purchaseOrder.findUniqueOrThrow({ where: { id: po.id } });
   });
+
+  await notifyUsersByIds([po.createdById], {
+    category: "PROCUREMENT",
+    title: decision === "APPROVE" ? "Purchase Order Approved" : "Purchase Order Cancelled",
+    message: `${po.poNumber} was ${decision === "APPROVE" ? "approved" : "cancelled"}.`,
+    href: "/purchases",
+    entityType: "PurchaseOrder",
+    entityId: po.id,
+    eventKey: `po-resolved:${po.id}:${updated.status}`,
+  });
+
+  if (decision === "APPROVE") {
+    await notifyRoles(["STOREKEEPER"], {
+      category: "RECEIVING",
+      title: "Expected Delivery Scheduled",
+      message: `${po.poNumber} has been approved and is awaiting goods receipt.`,
+      href: "/receiving",
+      entityType: "PurchaseOrder",
+      entityId: po.id,
+      eventKey: `po-expected-delivery:${po.id}`,
+    });
+    await notifySupplierUsers(updated.supplierId, {
+      category: "SUPPLIER",
+      title: "New Purchase Order",
+      message: `${po.poNumber} has been assigned to you.`,
+      href: "/portal/supplier",
+      entityType: "PurchaseOrder",
+      entityId: po.id,
+      eventKey: `supplier-new-po:${po.id}`,
+    });
+  }
+
+  return updated;
 }
 
 export async function createGoodsReceiptOp(
@@ -456,7 +541,7 @@ export async function createGoodsReceiptOp(
   }
 
   try {
-    return await runStockTransaction(async (tx) => {
+    const created = await runStockTransaction(async (tx) => {
       const grnNumber = generateDocumentNumber("GRN");
       const poRows = await tx.$queryRaw<
         Array<{ id: string; poNumber: string; warehouseId: string; status: string }>
@@ -689,6 +774,32 @@ export async function createGoodsReceiptOp(
 
       return grn;
     }, txOptions);
+
+    if (created.status === "DISCREPANCY_PENDING") {
+      await notifyRoles(["INVENTORY_MANAGER", "ADMIN", "TQM_AUDITOR"], {
+        category: "RECEIVING",
+        title: "GRN Discrepancy Pending",
+        message: `${created.grnNumber} has damaged, rejected, or excess items requiring verification.`,
+        href: "/receiving",
+        entityType: "GoodsReceipt",
+        entityId: created.id,
+        eventKey: `grn-discrepancy:${created.id}`,
+        excludeUserId: actor.id,
+      });
+    } else {
+      await notifyRoles(["PURCHASE_MANAGER"], {
+        category: "RECEIVING",
+        title: "Goods Receipt Confirmed",
+        message: `${created.grnNumber} confirmed into warehouse stock.`,
+        href: "/receiving",
+        entityType: "GoodsReceipt",
+        entityId: created.id,
+        eventKey: `grn-confirmed:${created.id}`,
+        excludeUserId: actor.id,
+      });
+    }
+
+    return created;
   } catch (err) {
     if (isUniqueConstraintError(err, "idempotencyKey")) {
       const dupe = await prisma.goodsReceipt.findUnique({
@@ -734,7 +845,7 @@ export async function verifyGrnDiscrepancyOp(
 
   assertNotSelfApproval(preCheck.receivedById, actor.id);
 
-  return runStockTransaction(async (tx) => {
+  const updated = await runStockTransaction(async (tx) => {
     const grnRows = await tx.$queryRaw<
       Array<{ id: string; grnNumber: string; poId: string; warehouseId: string; status: string }>
     >`
@@ -887,4 +998,27 @@ export async function verifyGrnDiscrepancyOp(
 
     return updatedGrn;
   });
+
+  await notifyUsersByIds([updated.receivedById], {
+    category: "RECEIVING",
+    title: "GRN Discrepancy Resolved",
+    message: `${updated.grnNumber} discrepancy verification is complete.`,
+    href: "/receiving",
+    entityType: "GoodsReceipt",
+    entityId: updated.id,
+    eventKey: `grn-verified:${updated.id}`,
+  });
+
+  await notifyRoles(["TQM_AUDITOR"], {
+    category: "TQM",
+    title: "GRN Quality Verification",
+    message: `${updated.grnNumber} discrepancy was verified and logged.`,
+    href: "/tqm",
+    entityType: "GoodsReceipt",
+    entityId: updated.id,
+    eventKey: `tqm-grn-verified:${updated.id}`,
+    excludeUserId: actor.id,
+  });
+
+  return updated;
 }

@@ -10,6 +10,7 @@ import {
   jsonError,
   ValidationError,
 } from "@/lib/validations";
+import { notifyRoles, notifyUsersByIds } from "@/server/notifications";
 import {
   generateDocumentNumber,
   InactiveEntityError,
@@ -189,6 +190,29 @@ export async function POST(request: Request) {
 
       return created;
     });
+
+    if (order) {
+      await notifyUsersByIds([order.customerId], {
+        category: "B2B_ORDER",
+        title: "B2B Order Submitted",
+        message: `Order ${order.orderNumber} has been received and is pending confirmation.`,
+        href: "/portal/customer",
+        entityType: "CustomerOrder",
+        entityId: order.id,
+        eventKey: `b2b-order-created:${order.id}`,
+      });
+
+      await notifyRoles(["ADMIN", "INVENTORY_MANAGER", "STOREKEEPER"], {
+        category: "B2B_ORDER",
+        title: "New B2B Customer Order",
+        message: `${order.orderNumber} submitted and awaiting fulfillment.`,
+        href: "/inventory",
+        entityType: "CustomerOrder",
+        entityId: order.id,
+        eventKey: `b2b-order-ops:${order.id}`,
+        excludeUserId: actor.id,
+      });
+    }
 
     return NextResponse.json({ order }, { status: 201 });
   } catch (error) {

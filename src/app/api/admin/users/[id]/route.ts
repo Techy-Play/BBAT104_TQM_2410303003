@@ -8,6 +8,7 @@ import { PERMISSIONS } from "@/lib/rbac";
 import { handleApiError, jsonError, updateUserSchema } from "@/lib/validations";
 import { countRemainingActiveAdmins, ensureSystemRolesSynced } from "@/server/rbac-service";
 import { runReliableTransaction } from "@/server/db-tx";
+import { notifyRoles, notifyUsersByIds } from "@/server/notifications";
 
 const VALID_ROLE_ENUMS = new Set<string>(Object.values(Role));
 
@@ -213,6 +214,30 @@ export async function PATCH(
 
       return user;
     });
+
+    if (roleChanged || (parsed.isActive !== undefined && parsed.isActive !== existing.isActive)) {
+      await notifyRoles(["ADMIN"], {
+        category: "ADMIN",
+        title: "User Access Updated",
+        message: `${updated.name} role/status updated (${updated.role}, ${updated.isActive ? "active" : "inactive"}).`,
+        href: "/admin",
+        entityType: "User",
+        entityId: updated.id,
+        eventKey: `admin-user-updated:${updated.id}:v${updated.tokenVersion}`,
+        excludeUserId: actor.id,
+      });
+      if (updated.isActive && roleChanged) {
+        await notifyUsersByIds([updated.id], {
+          category: "ADMIN",
+          title: "Role Assignment Updated",
+          message: `Your StockFlow role was updated to ${updated.customRole?.name ?? updated.role}.`,
+          href: "/",
+          entityType: "User",
+          entityId: updated.id,
+          eventKey: `user-role-changed:${updated.id}:v${updated.tokenVersion}`,
+        });
+      }
+    }
 
     return NextResponse.json({ user: updated });
   } catch (error) {

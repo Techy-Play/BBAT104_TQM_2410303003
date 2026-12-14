@@ -8,6 +8,7 @@ import { PERMISSIONS } from "@/lib/rbac";
 import { createUserSchema, handleApiError, jsonError } from "@/lib/validations";
 import { ensureSystemRolesSynced } from "@/server/rbac-service";
 import { runReliableTransaction } from "@/server/db-tx";
+import { notifyRoles } from "@/server/notifications";
 
 const VALID_ROLE_ENUMS = new Set<string>(Object.values(Role));
 
@@ -177,6 +178,17 @@ export async function POST(request: Request) {
       });
 
       return user;
+    });
+
+    await notifyRoles(["ADMIN"], {
+      category: "ADMIN",
+      title: "New User Created",
+      message: `${created.name} (${created.customRole?.name ?? created.role}) was added to StockFlow.`,
+      href: "/admin",
+      entityType: "User",
+      entityId: created.id,
+      eventKey: `admin-user-created:${created.id}`,
+      excludeUserId: actor.id,
     });
 
     return NextResponse.json({ user: created }, { status: 201 });

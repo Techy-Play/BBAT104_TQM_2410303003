@@ -10,6 +10,7 @@ import {
   ValidationError,
 } from "@/lib/validations";
 import { runReliableTransaction } from "@/server/db-tx";
+import { notifyUsersByIds } from "@/server/notifications";
 import {
   applyStockMovements,
   DomainConflictError,
@@ -145,6 +146,16 @@ export async function PATCH(
       return jsonError("Order not found.", 404);
     }
 
+    await notifyUsersByIds([updated.customerId], {
+      category: "B2B_ORDER",
+      title: "Order Fulfilled & Dispatched",
+      message: `Your order ${updated.orderNumber} has been approved and fulfilled.`,
+      href: "/portal/customer",
+      entityType: "CustomerOrder",
+      entityId: updated.id,
+      eventKey: `b2b-order-fulfilled:${updated.id}`,
+    });
+
     return NextResponse.json({ order: updated });
   } catch (error) {
     return handleApiError(error);
@@ -213,6 +224,16 @@ export async function DELETE(
       });
 
       return tx.customerOrder.findUniqueOrThrow({ where: { id } });
+    });
+
+    await notifyUsersByIds([cancelled.customerId], {
+      category: "B2B_ORDER",
+      title: "Order Cancelled",
+      message: `Order ${cancelled.orderNumber} has been cancelled.`,
+      href: "/portal/customer",
+      entityType: "CustomerOrder",
+      entityId: cancelled.id,
+      eventKey: `b2b-order-cancelled:${cancelled.id}`,
     });
 
     return NextResponse.json({ order: cancelled });

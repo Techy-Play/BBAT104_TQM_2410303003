@@ -8,6 +8,7 @@ import {
   type Permission,
 } from "@/lib/rbac";
 import { ValidationError } from "@/lib/validations";
+import { checkAndNotifyLowStock, notifyRoles, notifyUsersByIds } from "@/server/notifications";
 import {
   applyStockMovements,
   DomainConflictError,
@@ -130,7 +131,7 @@ export async function createMaterialIssueOp(
     totalEstimatedValue > Number(settings.issueValueThreshold);
 
   try {
-    return await runStockTransaction(async (tx) => {
+    const createdIssue = await runStockTransaction(async (tx) => {
       const issueNumber = generateDocumentNumber("ISS");
       const created = await tx.materialIssue.create({
         data: {
@@ -197,6 +198,23 @@ export async function createMaterialIssueOp(
 
       return created;
     });
+
+    if (createdIssue.status === "PENDING_APPROVAL") {
+      await notifyRoles(["INVENTORY_MANAGER", "ADMIN"], {
+        category: "INVENTORY",
+        title: "Material Issue Pending Approval",
+        message: `${createdIssue.issueNumber} for ${input.recipientDepartment} exceeds threshold and awaits approval.`,
+        href: "/inventory",
+        entityType: "MaterialIssue",
+        entityId: createdIssue.id,
+        eventKey: `issue-pending:${createdIssue.id}`,
+        excludeUserId: actor.id,
+      });
+    } else {
+      await checkAndNotifyLowStock(input.items.map((i) => i.productId));
+    }
+
+    return createdIssue;
   } catch (err) {
     if (isUniqueConstraintError(err, "idempotencyKey")) {
       const dupe = await prisma.materialIssue.findUnique({
@@ -250,7 +268,7 @@ export async function resolveMaterialIssueOp(
       );
     }
 
-    return runStockTransaction(async (tx) => {
+    const rejected = await runStockTransaction(async (tx) => {
       const guard = await tx.materialIssue.updateMany({
         where: { id: issueId, status: "PENDING_APPROVAL" },
         data: {
@@ -276,6 +294,18 @@ export async function resolveMaterialIssueOp(
 
       return tx.materialIssue.findUniqueOrThrow({ where: { id: issueId } });
     });
+
+    await notifyUsersByIds([issue.issuedById], {
+      category: "INVENTORY",
+      title: "Material Issue Rejected",
+      message: `${issue.issueNumber} was rejected: ${trimmedReason}`,
+      href: "/inventory",
+      entityType: "MaterialIssue",
+      entityId: issueId,
+      eventKey: `issue-rejected:${issueId}`,
+    });
+
+    return rejected;
   }
 
   if (!issue.warehouse.isActive) {
@@ -290,7 +320,7 @@ export async function resolveMaterialIssueOp(
     }
   }
 
-  return runStockTransaction(async (tx) => {
+  const approved = await runStockTransaction(async (tx) => {
     const guard = await tx.materialIssue.updateMany({
       where: { id: issueId, status: "PENDING_APPROVAL" },
       data: {
@@ -335,6 +365,20 @@ export async function resolveMaterialIssueOp(
       include: { items: true },
     });
   });
+
+  await notifyUsersByIds([issue.issuedById], {
+    category: "INVENTORY",
+    title: "Material Issue Approved",
+    message: `${issue.issueNumber} was approved and stock has been deducted.`,
+    href: "/inventory",
+    entityType: "MaterialIssue",
+    entityId: issue.id,
+    eventKey: `issue-approved:${issue.id}`,
+  });
+
+  await checkAndNotifyLowStock(issue.items.map((item) => item.productId));
+
+  return approved;
 }
 
 export async function createMaterialReturnOp(
@@ -559,7 +603,7 @@ export async function createStockAdjustmentOp(
     estimatedValue > Number(settings.adjustmentValueThreshold);
 
   try {
-    return await runStockTransaction(async (tx) => {
+    const createdAdj = await runStockTransaction(async (tx) => {
       const adjNumber = generateDocumentNumber("ADJ");
       const adj = await tx.stockAdjustment.create({
         data: {
@@ -594,6 +638,19 @@ export async function createStockAdjustmentOp(
 
       return adj;
     });
+
+    await notifyRoles(createdAdj.requiresAdminApproval ? ["ADMIN"] : ["INVENTORY_MANAGER", "ADMIN"], {
+      category: "INVENTORY",
+      title: "Stock Adjustment Pending Approval",
+      message: `${createdAdj.adjNumber} (${input.type}, qty ${input.quantity}) for ${product.sku} awaits approval.`,
+      href: "/inventory",
+      entityType: "StockAdjustment",
+      entityId: createdAdj.id,
+      eventKey: `adj-pending:${createdAdj.id}`,
+      excludeUserId: actor.id,
+    });
+
+    return createdAdj;
   } catch (err) {
     if (isUniqueConstraintError(err, "idempotencyKey")) {
       const dupe = await prisma.stockAdjustment.findUnique({
@@ -669,7 +726,7 @@ export async function resolveStockAdjustmentOp(
   }
 
   if (decision === "REJECT") {
-    return runStockTransaction(async (tx) => {
+    const rejectedAdj = await runStockTransaction(async (tx) => {
       const guard = await tx.stockAdjustment.updateMany({
         where: { id: adjId, status: "PENDING" },
         data: {
@@ -695,6 +752,18 @@ export async function resolveStockAdjustmentOp(
 
       return tx.stockAdjustment.findUniqueOrThrow({ where: { id: adj.id } });
     });
+
+    await notifyUsersByIds([adj.requestedById], {
+      category: "INVENTORY",
+      title: "Stock Adjustment Rejected",
+      message: `${adj.adjNumber} (${adj.product.sku}) was rejected.`,
+      href: "/inventory",
+      entityType: "StockAdjustment",
+      entityId: adj.id,
+      eventKey: `adj-rejected:${adj.id}`,
+    });
+
+    return rejectedAdj;
   }
 
   const movementMap: Record<AdjustmentType, { type: StockMovementType; delta: number }> = {
@@ -705,7 +774,7 @@ export async function resolveStockAdjustmentOp(
   };
   const mapping = movementMap[adj.type];
 
-  return runStockTransaction(async (tx) => {
+  const approvedAdj = await runStockTransaction(async (tx) => {
     const guard = await tx.stockAdjustment.updateMany({
       where: { id: adjId, status: "PENDING" },
       data: {
@@ -746,4 +815,20 @@ export async function resolveStockAdjustmentOp(
 
     return tx.stockAdjustment.findUniqueOrThrow({ where: { id: adj.id } });
   });
+
+  await notifyUsersByIds([adj.requestedById], {
+    category: "INVENTORY",
+    title: "Stock Adjustment Approved",
+    message: `${adj.adjNumber} (${adj.product.sku}, ${adj.type}) was approved.`,
+    href: "/inventory",
+    entityType: "StockAdjustment",
+    entityId: adj.id,
+    eventKey: `adj-approved:${adj.id}`,
+  });
+
+  if (mapping.delta < 0) {
+    await checkAndNotifyLowStock([adj.productId]);
+  }
+
+  return approvedAdj;
 }

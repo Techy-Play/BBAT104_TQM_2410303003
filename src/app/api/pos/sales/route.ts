@@ -10,6 +10,7 @@ import {
   jsonError,
   ValidationError,
 } from "@/lib/validations";
+import { checkAndNotifyLowStock, notifyUsersByIds } from "@/server/notifications";
 import {
   applyStockMovements,
   DuplicateIdempotencyError,
@@ -234,6 +235,18 @@ export async function POST(request: Request) {
 
       return createdSale;
     });
+
+    await notifyUsersByIds([actor.id], {
+      category: "POS",
+      title: "POS Sale Completed",
+      message: `${sale.saleNumber} (${sale.invoiceNumber}) completed for ${parsed.customerName}.`,
+      href: "/pos",
+      entityType: "PosSale",
+      entityId: sale.id,
+      eventKey: `pos-sale:${sale.id}`,
+    });
+
+    await checkAndNotifyLowStock(parsed.items.map((l) => l.productId));
 
     return NextResponse.json({ sale }, { status: 201 });
   } catch (error) {

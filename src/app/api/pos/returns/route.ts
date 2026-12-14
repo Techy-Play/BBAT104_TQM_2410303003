@@ -9,6 +9,7 @@ import {
   jsonError,
   ValidationError,
 } from "@/lib/validations";
+import { notifyRoles, notifyUsersByIds } from "@/server/notifications";
 import {
   applyStockMovements,
   DomainConflictError,
@@ -184,6 +185,27 @@ export async function POST(request: Request) {
       });
 
       return createdReturn;
+    });
+
+    await notifyUsersByIds([actor.id], {
+      category: "POS",
+      title: "POS Return Processed",
+      message: `${posReturn.returnNumber} processed (refund ${posReturn.refundAmount.toFixed(2)}).`,
+      href: "/pos",
+      entityType: "PosReturn",
+      entityId: posReturn.id,
+      eventKey: `pos-return:${posReturn.id}`,
+    });
+
+    await notifyRoles(["INVENTORY_MANAGER"], {
+      category: "POS",
+      title: "POS Return Restocked",
+      message: `${posReturn.returnNumber} returned items to stock.`,
+      href: "/inventory",
+      entityType: "PosReturn",
+      entityId: posReturn.id,
+      eventKey: `pos-return-inv:${posReturn.id}`,
+      excludeUserId: actor.id,
     });
 
     return NextResponse.json({ posReturn }, { status: 201 });

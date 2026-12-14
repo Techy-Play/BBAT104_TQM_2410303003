@@ -5,6 +5,7 @@ import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { PERMISSIONS } from "@/lib/rbac";
 import { handleApiError, jsonError, updateCustomRoleSchema } from "@/lib/validations";
 import { runReliableTransaction } from "@/server/db-tx";
+import { notifyRoles } from "@/server/notifications";
 
 export async function PATCH(
   request: Request,
@@ -162,6 +163,19 @@ export async function PATCH(
         userCount: role._count.users,
       };
     });
+
+    if (permissionsChanged || statusChanged) {
+      await notifyRoles(["ADMIN"], {
+        category: "ADMIN",
+        title: "Role Permissions Updated",
+        message: `Role "${updated.name}" (${updated.code}) permissions or status were modified.`,
+        href: "/admin",
+        entityType: "CustomRole",
+        entityId: updated.id,
+        eventKey: `admin-role-updated:${updated.id}:${updated.updatedAt.toISOString()}`,
+        excludeUserId: actor.id,
+      });
+    }
 
     return NextResponse.json({ role: updated });
   } catch (error) {

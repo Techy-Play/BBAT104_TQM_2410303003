@@ -1,6 +1,7 @@
 import { Prisma, type Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { assertNotSelfApproval } from "@/lib/rbac";
+import { checkAndNotifyLowStock, notifyRoles, notifyUsersByIds } from "@/server/notifications";
 import {
   applyStockMovements,
   DomainConflictError,
@@ -85,7 +86,7 @@ export async function createStockTransferOp(
   }
 
   try {
-    return await runStockTransaction(async (tx) => {
+    const created = await runStockTransaction(async (tx) => {
       const transferNumber = generateDocumentNumber("TRF");
       const transfer = await tx.stockTransfer.create({
         data: {
@@ -118,6 +119,19 @@ export async function createStockTransferOp(
 
       return transfer;
     });
+
+    await notifyRoles(["INVENTORY_MANAGER", "ADMIN"], {
+      category: "TRANSFER",
+      title: "Stock Transfer Requested",
+      message: `${created.transferNumber} (${sourceWh.code} -> ${destWh.code}, ${input.items.length} item${input.items.length === 1 ? "" : "s"}) awaits approval.`,
+      href: "/warehouses",
+      entityType: "StockTransfer",
+      entityId: created.id,
+      eventKey: `trf-requested:${created.id}`,
+      excludeUserId: actor.id,
+    });
+
+    return created;
   } catch (err) {
     if (isUniqueConstraintError(err, "idempotencyKey")) {
       const dupe = await prisma.stockTransfer.findUnique({
@@ -155,7 +169,7 @@ export async function resolveStockTransferOp(
 
   assertNotSelfApproval(transfer.requestedById, actor.id);
 
-  return runStockTransaction(async (tx) => {
+  const updated = await runStockTransaction(async (tx) => {
     const nextStatus = decision === "APPROVE" ? "APPROVED" : "REJECTED";
     const guard = await tx.stockTransfer.updateMany({
       where: { id: transferId, status: "REQUESTED" },
@@ -187,6 +201,30 @@ export async function resolveStockTransferOp(
 
     return tx.stockTransfer.findUniqueOrThrow({ where: { id: transfer.id } });
   });
+
+  await notifyUsersByIds([transfer.requestedById], {
+    category: "TRANSFER",
+    title: decision === "APPROVE" ? "Stock Transfer Approved" : "Stock Transfer Rejected",
+    message: `${transfer.transferNumber} was ${decision === "APPROVE" ? "approved" : "rejected"}.`,
+    href: "/warehouses",
+    entityType: "StockTransfer",
+    entityId: transfer.id,
+    eventKey: `trf-resolved:${transfer.id}:${updated.status}`,
+  });
+
+  if (decision === "APPROVE") {
+    await notifyRoles(["STOREKEEPER"], {
+      category: "TRANSFER",
+      title: "Transfer Ready for Dispatch",
+      message: `${transfer.transferNumber} is approved and ready to dispatch.`,
+      href: "/warehouses",
+      entityType: "StockTransfer",
+      entityId: transfer.id,
+      eventKey: `trf-ready-dispatch:${transfer.id}`,
+    });
+  }
+
+  return updated;
 }
 
 export async function dispatchStockTransferOp(
@@ -234,7 +272,7 @@ export async function dispatchStockTransferOp(
   }
 
   try {
-    return await runStockTransaction(async (tx) => {
+    const dispatched = await runStockTransaction(async (tx) => {
       const guard = await tx.stockTransfer.updateMany({
         where: { id: transferId, status: "APPROVED" },
         data: {
@@ -287,6 +325,21 @@ export async function dispatchStockTransferOp(
         include: { items: true },
       });
     }, txOptions);
+
+    await notifyRoles(["STOREKEEPER"], {
+      category: "TRANSFER",
+      title: "In-Transit Stock Dispatched",
+      message: `${preCheck.transferNumber} (${preCheck.sourceWarehouse.code} -> ${preCheck.destinationWarehouse.code}) is in transit and awaiting receipt.`,
+      href: "/warehouses",
+      entityType: "StockTransfer",
+      entityId: preCheck.id,
+      eventKey: `trf-dispatched:${preCheck.id}`,
+      excludeUserId: actor.id,
+    });
+
+    await checkAndNotifyLowStock(preCheck.items.map((it) => it.productId));
+
+    return dispatched;
   } catch (err) {
     if (isUniqueConstraintError(err, "dispatchIdempotencyKey")) {
       throw new DuplicateIdempotencyError(
@@ -379,7 +432,7 @@ export async function receiveStockTransferOp(
   const nextStatus = hasTransitLoss ? "RECEIVED_WITH_DISCREPANCY" : "RECEIVED";
 
   try {
-    return await runStockTransaction(async (tx) => {
+    const received = await runStockTransaction(async (tx) => {
       const guard = await tx.stockTransfer.updateMany({
         where: { id: transferId, status: "DISPATCHED" },
         data: {
@@ -474,6 +527,31 @@ export async function receiveStockTransferOp(
         include: { items: true },
       });
     });
+
+    if (received.status === "RECEIVED_WITH_DISCREPANCY") {
+      await notifyRoles(["INVENTORY_MANAGER", "ADMIN", "TQM_AUDITOR"], {
+        category: "TQM",
+        title: "Transfer Transit Loss Logged",
+        message: `${transfer.transferNumber} received at ${transfer.destinationWarehouse.code} with transit loss discrepancy.`,
+        href: "/warehouses",
+        entityType: "StockTransfer",
+        entityId: transfer.id,
+        eventKey: `trf-loss:${transfer.id}`,
+        excludeUserId: actor.id,
+      });
+    } else {
+      await notifyUsersByIds([transfer.requestedById], {
+        category: "TRANSFER",
+        title: "Stock Transfer Received",
+        message: `${transfer.transferNumber} was received cleanly at ${transfer.destinationWarehouse.code}.`,
+        href: "/warehouses",
+        entityType: "StockTransfer",
+        entityId: transfer.id,
+        eventKey: `trf-received:${transfer.id}`,
+      });
+    }
+
+    return received;
   } catch (err) {
     if (isUniqueConstraintError(err, "receiveIdempotencyKey")) {
       throw new DuplicateIdempotencyError(

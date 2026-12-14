@@ -251,6 +251,7 @@ model User {
   approvedCustomerOrders CustomerOrder[]        @relation("CustomerOrderApprover")
   processedPosReturns    PosReturn[]            @relation("PosReturnProcessor")
   supplierDispatches     SupplierDispatch[]
+  notifications          Notification[]
 
   @@index([role, isActive])
   @@index([customRoleId])
@@ -1045,4 +1046,26 @@ model SupplierDispatch {
 
   @@index([supplierId, createdAt(sort: Desc)])
   @@index([poId])
+}
+
+model Notification {
+  id          String    @id @default(uuid())
+  userId      String
+  roleContext String
+  category    String
+  title       String
+  message     String
+  href        String?
+  entityType  String?
+  entityId    String?
+  eventKey    String
+  isRead      Boolean   @default(false)
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, eventKey])
+  @@index([userId, isRead, createdAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
 }

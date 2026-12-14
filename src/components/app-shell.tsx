@@ -30,6 +30,7 @@ import {
   InstallPwaButton,
   PwaWorkspaceBanners,
 } from "@/components/pwa-controls";
+import { NotificationBell } from "@/components/notification-bell";
 import { QuickSearch } from "@/components/quick-search";
 import { LoadingButton } from "@/components/ui/loading";
 import {
@@ -493,6 +494,7 @@ export function AppShell({ user, children }: AppShellProps) {
 
           <div className="flex shrink-0 items-center gap-2">
             {canQuickSearch && <QuickSearch />}
+            <NotificationBell />
             <InstallPwaButton variant="header" />
             <ConnectivityBadge />
             <button
