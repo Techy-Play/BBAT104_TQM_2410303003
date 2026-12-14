@@ -213,6 +213,88 @@ export async function getUserNotifications(userId: string, limit = 25) {
   };
 }
 
+export interface NotificationHistoryFilters {
+  status?: "all" | "unread" | "read";
+  category?: string | null;
+  q?: string | null;
+  page?: number;
+  pageSize?: number;
+}
+
+/**
+ * M10 — Notification Centre history. Always scoped to the authenticated user's own
+ * notifications (userId is taken from the session, never from the client).
+ */
+export async function getNotificationHistory(userId: string, filters: NotificationHistoryFilters = {}) {
+  const pageSize = Math.min(Math.max(Math.floor(filters.pageSize ?? 20), 1), 50);
+  const page = Math.max(Math.floor(filters.page ?? 1), 1);
+  const q = filters.q?.trim().slice(0, 80) ?? "";
+  const category = filters.category && filters.category !== "ALL" ? filters.category : null;
+
+  const where = {
+    userId,
+    ...(filters.status === "unread" ? { isRead: false } : {}),
+    ...(filters.status === "read" ? { isRead: true } : {}),
+    ...(category ? { category } : {}),
+    ...(q
+      ? {
+          OR: [
+            { title: { contains: q, mode: "insensitive" as const } },
+            { message: { contains: q, mode: "insensitive" as const } },
+          ],
+        }
+      : {}),
+  };
+
+  const [total, rows, unreadCount, categoryRows] = await Promise.all([
+    prisma.notification.count({ where }),
+    prisma.notification.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      select: {
+        id: true,
+        roleContext: true,
+        category: true,
+        title: true,
+        message: true,
+        href: true,
+        entityType: true,
+        entityId: true,
+        isRead: true,
+        readAt: true,
+        createdAt: true,
+      },
+    }),
+    prisma.notification.count({ where: { userId, isRead: false } }),
+    prisma.notification.groupBy({
+      by: ["category"],
+      where: { userId },
+      _count: { _all: true },
+    }),
+  ]);
+
+  return {
+    page,
+    pageSize,
+    total,
+    totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    unreadCount,
+    categories: categoryRows.map((c) => ({ category: c.category, count: c._count._all })),
+    notifications: rows.map((n) => ({
+      ...n,
+      readAt: n.readAt?.toISOString() ?? null,
+      createdAt: n.createdAt.toISOString(),
+    })),
+  };
+}
+
+export async function clearReadNotifications(userId: string) {
+  const res = await prisma.notification.deleteMany({ where: { userId, isRead: true } });
+  return { clearedCount: res.count };
+}
+
 export async function markNotificationRead(userId: string, notificationId: string) {
   const existing = await prisma.notification.findFirst({
     where: { id: notificationId, userId },

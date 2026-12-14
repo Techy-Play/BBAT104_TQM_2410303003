@@ -266,6 +266,18 @@ export function NotificationBell() {
               ))
             )}
           </div>
+          <div className="border-t border-[var(--border)] px-4 py-2 text-center">
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                router.push("/notifications");
+              }}
+              className="text-[11px] font-medium text-[var(--foreground)] underline-offset-2 hover:underline"
+            >
+              Open Notification Centre
+            </button>
+          </div>
         </div>
       )}
     </div>
