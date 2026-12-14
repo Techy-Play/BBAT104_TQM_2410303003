@@ -1,6 +1,6 @@
 "use client";
 
-import { KeyRound, Loader2, Lock, Mail, ShieldAlert } from "lucide-react";
+import { KeyRound, Lock, Mail, ShieldAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { useEffect, useState } from "react";
@@ -42,15 +42,31 @@ export function LoginForm({
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
+  const [stageIndex, setStageIndex] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!redirecting) return;
-    const timer = window.setTimeout(() => {
+    if (!redirecting) {
+      setStageIndex(0);
+      return;
+    }
+    const stageTimer = window.setInterval(() => {
+      setStageIndex((prev) => (prev < 2 ? prev + 1 : prev));
+    }, 900);
+    const safetyTimer = window.setTimeout(() => {
       setRedirecting(false);
     }, 15000);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearInterval(stageTimer);
+      window.clearTimeout(safetyTimer);
+    };
   }, [redirecting]);
+
+  const loadingStages = [
+    "Session verified — preparing workspace...",
+    "Syncing role permissions & navigation...",
+    "Loading dashboard & live inventory metrics...",
+  ];
 
   const hasDemoAccounts = showDemoPanel && demoAccounts.length > 0;
 
@@ -119,8 +135,9 @@ export function LoginForm({
     >
       <div
         className={cn(
-          "grid gap-6",
+          "grid gap-6 transition-all duration-200",
           hasDemoAccounts ? "lg:grid-cols-12 lg:items-start" : "grid-cols-1",
+          redirecting && "pointer-events-none scale-[0.99] opacity-40",
         )}
       >
         <div
@@ -326,17 +343,41 @@ export function LoginForm({
           role="status"
           aria-live="polite"
           aria-label="Loading dashboard"
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[var(--background)]/85 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[var(--background)]/80 px-4 backdrop-blur-md transition-opacity duration-200"
         >
-          <div className="flex flex-col items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--card)] px-8 py-6 text-center shadow-lg">
-            <Loader2 className="h-8 w-8 animate-spin text-[var(--primary)]" />
-            <div>
-              <p className="text-sm font-semibold text-[var(--foreground)]">
-                Loading StockFlow Workspace...
+          <div className="flex w-full max-w-xs flex-col items-center gap-4 rounded-2xl border border-[var(--border)] bg-[var(--card)] px-7 py-6 text-center shadow-xl animate-[sf-fade-in_220ms_cubic-bezier(0.16,1,0.3,1)_both]">
+            <div className="relative flex size-16 items-center justify-center">
+              <span
+                aria-hidden="true"
+                className="absolute inset-0 rounded-full border border-cyan-500/30 animate-[sf-pulse-ring_1.8s_ease-in-out_infinite]"
+              />
+              <span
+                aria-hidden="true"
+                className="absolute inset-0 rounded-full border-2 border-[var(--border)] border-t-cyan-400 border-r-cyan-400/40 animate-[sf-orbit_0.95s_linear_infinite]"
+              />
+              <div className="flex size-11 items-center justify-center overflow-hidden rounded-xl border border-cyan-500/30 bg-[#090909] shadow-sm">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/brand/stockflow-mark.png"
+                  alt="StockFlow"
+                  width={44}
+                  height={44}
+                  className="size-11 object-cover"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <p className="text-sm font-semibold tracking-tight text-[var(--foreground)]">
+                Opening StockFlow
               </p>
-              <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                Preparing your dashboard and live inventory metrics.
+              <p className="min-h-[16px] text-xs text-[var(--muted-foreground)] transition-opacity duration-200">
+                {loadingStages[stageIndex]}
               </p>
+            </div>
+
+            <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--secondary)]">
+              <div className="h-full w-2/5 rounded-full bg-gradient-to-r from-cyan-500/60 via-cyan-400 to-cyan-500/60 animate-[sf-shimmer-bar_1.35s_ease-in-out_infinite]" />
             </div>
           </div>
         </div>
