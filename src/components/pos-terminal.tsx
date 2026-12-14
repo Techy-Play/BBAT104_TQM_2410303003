@@ -2,7 +2,7 @@
 
 import type { PaymentMethod } from "@prisma/client";
 import { Download, Plus, Receipt, RotateCcw, Search, ShoppingBag, Trash2, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAppUi } from "@/components/providers";
 import { FormattedDateTime } from "@/components/ui/formatted-date";
 import { LoadingButton } from "@/components/ui/loading";
@@ -86,6 +86,11 @@ export function PosTerminal({
   const [taxRate, setTaxRate] = useState<number>(0);
   const [submitting, setSubmitting] = useState(false);
 
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const rowRefs = useRef<Array<HTMLTableRowElement | null>>([]);
+  const addBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const [highlightedIndex, setHighlightedIndex] = useState(0);
+
   // Return dialog state
   const [returningSale, setReturningSale] = useState<PosSaleRecord | null>(null);
   const [returnQtyMap, setReturnQtyMap] = useState<Record<string, string>>({});
@@ -105,6 +110,104 @@ export function PosTerminal({
   }, [products, search]);
 
   const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+
+  const effectiveHighlightedIndex = useMemo(() => {
+    if (filteredProducts.length === 0) return -1;
+    if (highlightedIndex >= 0 && highlightedIndex < filteredProducts.length) {
+      return highlightedIndex;
+    }
+    const firstInStock = filteredProducts.findIndex(
+      (p) => (p.stockByWarehouse[warehouseId] ?? 0) > 0,
+    );
+    return firstInStock >= 0 ? firstInStock : 0;
+  }, [filteredProducts, highlightedIndex, warehouseId]);
+
+  useEffect(() => {
+    const firstInStock = filteredProducts.findIndex(
+      (p) => (p.stockByWarehouse[warehouseId] ?? 0) > 0,
+    );
+    setHighlightedIndex(firstInStock >= 0 ? firstInStock : 0);
+  }, [search, warehouseId, filteredProducts]);
+
+  useEffect(() => {
+    function handleGlobalKeyDown(e: KeyboardEvent) {
+      if (returningSale) return;
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "i") {
+        e.preventDefault();
+        const input = searchInputRef.current;
+        if (input) {
+          input.focus();
+          input.select();
+          input.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }
+      }
+    }
+    window.addEventListener("keydown", handleGlobalKeyDown);
+    return () => window.removeEventListener("keydown", handleGlobalKeyDown);
+  }, [returningSale]);
+
+  function moveHighlight(delta: number) {
+    if (filteredProducts.length === 0) return;
+    const base = effectiveHighlightedIndex >= 0 ? effectiveHighlightedIndex : 0;
+    const next = (base + delta + filteredProducts.length) % filteredProducts.length;
+    setHighlightedIndex(next);
+    rowRefs.current[next]?.scrollIntoView({ block: "nearest" });
+  }
+
+  function handleSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      moveHighlight(1);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      moveHighlight(-1);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const target =
+        effectiveHighlightedIndex >= 0 ? filteredProducts[effectiveHighlightedIndex] : undefined;
+      if (!target || !canSell) return;
+      if (getAvailable(target.id) <= 0) return;
+      addToCart(target.id);
+      if (search.trim().length > 0) {
+        searchInputRef.current?.select();
+      }
+    } else if (e.key === "Escape") {
+      if (search) {
+        e.preventDefault();
+        setSearch("");
+      } else {
+        searchInputRef.current?.blur();
+      }
+    }
+  }
+
+  function handleRowActionKeyDown(e: React.KeyboardEvent<HTMLButtonElement>, idx: number) {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      for (let offset = 1; offset <= filteredProducts.length; offset++) {
+        const next = (idx + offset) % filteredProducts.length;
+        const btn = addBtnRefs.current[next];
+        if (btn && !btn.disabled) {
+          setHighlightedIndex(next);
+          btn.focus();
+          rowRefs.current[next]?.scrollIntoView({ block: "nearest" });
+          break;
+        }
+      }
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      for (let offset = 1; offset <= filteredProducts.length; offset++) {
+        const prev = (idx - offset + filteredProducts.length) % filteredProducts.length;
+        const btn = addBtnRefs.current[prev];
+        if (btn && !btn.disabled) {
+          setHighlightedIndex(prev);
+          btn.focus();
+          rowRefs.current[prev]?.scrollIntoView({ block: "nearest" });
+          break;
+        }
+      }
+    }
+  }
 
   function getAvailable(productId: string): number {
     return productMap.get(productId)?.stockByWarehouse[warehouseId] ?? 0;
@@ -420,15 +523,29 @@ export function PosTerminal({
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Catalog Selector */}
         <div className="space-y-4 rounded-lg border border-zinc-200 bg-white p-5 lg:col-span-7 dark:border-[#292929] dark:bg-[#141414]">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-zinc-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search products by SKU, name, or barcode..."
-              className="w-full rounded-md border border-zinc-300 bg-white py-2 pl-9 pr-3 text-xs dark:border-[#292929] dark:bg-[#111111]"
-            />
+          <div className="space-y-1.5">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-zinc-400" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={handleSearchKeyDown}
+                aria-label="Quick search products by SKU, name, or barcode (Ctrl+I)"
+                placeholder="Search products by SKU, name, or barcode..."
+                className="w-full rounded-md border border-zinc-300 bg-white py-2 pl-9 pr-16 text-xs focus:border-zinc-500 focus:outline-none dark:border-[#292929] dark:bg-[#111111] dark:focus:border-[#525252]"
+              />
+              <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-zinc-500 dark:border-[#292929] dark:bg-[#1B1B1B] dark:text-[#A3A3A3]">
+                Ctrl+I
+              </kbd>
+            </div>
+            <p className="text-[11px] text-zinc-500 dark:text-[#737373]">
+              Press <span className="font-mono font-medium">Ctrl+I</span> to quick-search,{" "}
+              <span className="font-mono font-medium">↑/↓</span> or{" "}
+              <span className="font-mono font-medium">Tab</span> to navigate, and{" "}
+              <span className="font-mono font-medium">Enter</span> to add to bill.
+            </p>
           </div>
 
           <div className="max-h-[440px] overflow-y-auto overflow-x-auto">
@@ -442,10 +559,33 @@ export function PosTerminal({
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-200 dark:divide-[#292929]">
-                {filteredProducts.map((p) => {
+                {filteredProducts.map((p, idx) => {
                   const qty = p.stockByWarehouse[warehouseId] ?? 0;
+                  const isOutOfStock = qty <= 0;
+                  const isDisabled = !canSell || isOutOfStock;
+                  const isHighlighted = idx === effectiveHighlightedIndex;
                   return (
-                    <tr key={p.id}>
+                    <tr
+                      key={p.id}
+                      ref={(el) => {
+                        rowRefs.current[idx] = el;
+                      }}
+                      aria-disabled={isDisabled}
+                      onClick={() => {
+                        if (isDisabled) return;
+                        setHighlightedIndex(idx);
+                        addToCart(p.id);
+                      }}
+                      className={`transition-colors ${
+                        isDisabled
+                          ? "cursor-not-allowed opacity-55"
+                          : "cursor-pointer hover:bg-zinc-50 dark:hover:bg-[#1B1B1B]"
+                      } ${
+                        isHighlighted
+                          ? "bg-zinc-100/90 ring-1 ring-inset ring-zinc-400/70 dark:bg-[#202020] dark:ring-[#525252]"
+                          : ""
+                      }`}
+                    >
                       <td className="px-3 py-2.5">
                         <div className="font-medium text-zinc-900 dark:text-[#F5F5F5]">{p.name}</div>
                         <div className="font-mono text-[11px] text-zinc-500">
@@ -469,13 +609,25 @@ export function PosTerminal({
                       </td>
                       <td className="px-3 py-2.5 text-right">
                         <button
+                          ref={(el) => {
+                            addBtnRefs.current[idx] = el;
+                          }}
                           type="button"
-                          disabled={!canSell || qty <= 0}
-                          onClick={() => addToCart(p.id)}
-                          className="inline-flex items-center gap-1 rounded border border-zinc-300 px-2.5 py-1 text-[11px] font-medium hover:bg-zinc-100 disabled:opacity-40 dark:border-[#292929] dark:hover:bg-[#242424]"
+                          disabled={isDisabled}
+                          aria-disabled={isDisabled}
+                          tabIndex={isDisabled ? -1 : 0}
+                          onFocus={() => setHighlightedIndex(idx)}
+                          onKeyDown={(e) => handleRowActionKeyDown(e, idx)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (isDisabled) return;
+                            setHighlightedIndex(idx);
+                            addToCart(p.id);
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-zinc-300 px-2.5 py-1 text-[11px] font-medium hover:bg-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-500 disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#292929] dark:hover:bg-[#242424]"
                         >
                           <Plus className="h-3 w-3" />
-                          Add
+                          {isOutOfStock ? "Out" : "Add"}
                         </button>
                       </td>
                     </tr>
