@@ -18,7 +18,7 @@ export function InstallPwaButton({ variant = "sidebar" }: InstallPwaButtonProps)
   } = usePwaOptional();
 
   if (isInstalled) {
-    if (variant === "sidebar") {
+    if (variant === "sidebar" || variant === "login") {
       return (
         <div
           aria-label="StockFlow installed in standalone mode"

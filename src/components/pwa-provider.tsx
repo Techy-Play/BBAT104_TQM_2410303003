@@ -323,6 +323,17 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     window.location.reload();
   }, []);
 
+  useEffect(() => {
+    if (!showInstallHelp) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setShowInstallHelp(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showInstallHelp]);
+
   return (
     <PwaContext.Provider
       value={{
