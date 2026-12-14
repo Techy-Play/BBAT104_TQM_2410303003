@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { assertRecordStore, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { PERMISSIONS } from "@/lib/rbac";
@@ -36,6 +36,19 @@ export async function PATCH(
 
     if (!existing) {
       return jsonError("Role not found.", 404);
+    }
+    if (!actor.isSuperAdmin) {
+      if (existing.code === "SUPER_ADMIN") {
+        return jsonError("Store Administrators cannot modify Super Admin role.", 403);
+      }
+      if (existing.storeId) {
+        assertRecordStore(actor, existing.storeId, "custom role");
+      } else if (existing.isSystem) {
+        return jsonError("Only Platform Super Admin can modify shared system role templates.", 403);
+      }
+      if (parsed.permissions?.some((p) => p.startsWith("PLATFORM_"))) {
+        return jsonError("Store Administrators cannot assign platform-level permissions.", 403);
+      }
     }
 
     // Never allow deactivating core ADMIN or stripping its admin management permissions
@@ -202,8 +215,21 @@ export async function DELETE(
     if (!existing) {
       return jsonError("Role not found.", 404);
     }
+    if (!actor.isSuperAdmin) {
+      if (existing.code === "SUPER_ADMIN") {
+        return jsonError("Store Administrators cannot modify Super Admin role.", 403);
+      }
+      if (existing.storeId) {
+        assertRecordStore(actor, existing.storeId, "custom role");
+      } else if (existing.isSystem) {
+        return jsonError("Only Platform Super Admin can modify shared system role templates.", 403);
+      }
+    }
     if (existing.isSystem) {
       return jsonError("Predefined system roles cannot be deleted.", 400);
+    }
+    if (!actor.isSuperAdmin && existing.storeId) {
+      assertRecordStore(actor, existing.storeId, "custom role");
     }
     if (existing._count.users > 0) {
       return jsonError(

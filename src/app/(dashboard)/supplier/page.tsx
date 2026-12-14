@@ -2,9 +2,10 @@ import { ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SupplierPortal } from "@/components/supplier-portal";
-import { AuthError, ForbiddenError, requireAuth } from "@/lib/auth";
+import { AuthError, ForbiddenError, requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
+import { getStoreSettings } from "@/server/store-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -33,10 +34,13 @@ export default async function SupplierPortalPage() {
 
   const isInternalView =
     actor.permissions.includes(PERMISSIONS.PURCHASING_VIEW) && !actor.supplierId;
-  const settings = await prisma.systemSetting.findUnique({ where: { id: "GLOBAL" } });
+  const internalStoreId =
+    isInternalView && !actor.isSuperAdmin ? requireStoreScope(actor) : null;
+  const settings = await getStoreSettings(internalStoreId ?? actor.storeId);
 
   if (isInternalView) {
     const dispatches = await prisma.supplierDispatch.findMany({
+      where: internalStoreId ? { storeId: internalStoreId } : undefined,
       orderBy: { createdAt: "desc" },
       take: 40,
       include: {

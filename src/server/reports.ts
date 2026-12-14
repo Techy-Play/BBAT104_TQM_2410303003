@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import type { CellValue } from "@/lib/export-utils";
 import { prisma } from "@/lib/prisma";
+import { getStoreSettings } from "@/server/store-settings";
 
 export type ReportType =
   | "stock"
@@ -52,7 +53,7 @@ function buildDateRangeFilter(dateFrom?: string, dateTo?: string): Prisma.DateTi
 }
 
 export async function generateReport(filters: ReportFilters): Promise<GeneratedReport> {
-  const settings = await prisma.systemSetting.findUnique({ where: { id: "GLOBAL" } });
+  const settings = await getStoreSettings(filters.storeId);
   const sym = settings?.currencySymbol ?? "₹";
   const generatedStamp = new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC";
   const dateFilter = buildDateRangeFilter(filters.dateFrom, filters.dateTo);

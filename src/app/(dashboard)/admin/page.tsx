@@ -85,6 +85,14 @@ export default async function AdminPage() {
       : Promise.resolve([]),
     canManageUsers || canManageRoles
       ? prisma.customRole.findMany({
+          where: storeId
+            ? {
+                OR: [
+                  { isSystem: true, code: { not: "SUPER_ADMIN" } },
+                  { storeId },
+                ],
+              }
+            : undefined,
           orderBy: [{ isSystem: "desc" }, { name: "asc" }],
           select: {
             id: true,
@@ -110,10 +118,11 @@ export default async function AdminPage() {
       : Promise.resolve([]),
     canManageSettings
       ? prisma.systemSetting.upsert({
-          where: { id: "GLOBAL" },
+          where: { id: storeId ? `STORE_${storeId}` : "GLOBAL" },
           update: {},
           create: {
-            id: "GLOBAL",
+            id: storeId ? `STORE_${storeId}` : "GLOBAL",
+            ...(storeId ? { storeId } : {}),
             currencyCode: "INR",
             currencySymbol: "₹",
             adjustmentQtyThreshold: 25,

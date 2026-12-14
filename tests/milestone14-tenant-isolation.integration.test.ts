@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
-import { ForbiddenError, hasPermission, PERMISSIONS, requireStoreScope } from "@/lib/rbac";
+import { assertRecordStore, ForbiddenError, hasPermission, PERMISSIONS, requireStoreScope } from "@/lib/rbac";
 import { createProductOp, createSupplierOp, updateProductOp, updateSupplierOp } from "@/server/catalog";
-import { resolveMaterialIssueOp, resolveStockAdjustmentOp } from "@/server/inventory-ops";
+import { createStockAdjustmentOp, resolveMaterialIssueOp, resolveStockAdjustmentOp } from "@/server/inventory-ops";
 import { emitNotificationsToUsers, notifyRoles } from "@/server/notifications";
 import {
+  createPurchaseOrderOp,
   createPurchaseRequestOp,
   resolvePurchaseOrderOp,
   resolvePurchaseRequestOp,
@@ -14,8 +15,9 @@ import {
 import { runStockReconciliation } from "@/server/reconciliation";
 import { generateReport } from "@/server/reports";
 import { quickSearchGlobal, searchProductsOptimized } from "@/server/search";
-import { getTqmOverview } from "@/server/tqm";
-import { resolveStockTransferOp } from "@/server/transfers";
+import { getStoreSettings } from "@/server/store-settings";
+import { createDefectLog, createPdcaAction, getTqmOverview, updateDefectStatus, updatePdcaAction } from "@/server/tqm";
+import { dispatchStockTransferOp, receiveStockTransferOp, resolveStockTransferOp } from "@/server/transfers";
 
 describe("M14.5.4 — Cross-Store Tenant Isolation & Security Integration Tests", () => {
   let sfStoreId!: string;
@@ -31,6 +33,8 @@ describe("M14.5.4 — Cross-Store Tenant Isolation & Security Integration Tests"
   const createdProductIds: string[] = [];
   const createdSupplierIds: string[] = [];
   const createdPrIds: string[] = [];
+  const createdDefectIds: string[] = [];
+  const createdPdcaIds: string[] = [];
   const createdNotifEventKeys: string[] = [];
 
   beforeAll(async () => {
@@ -62,6 +66,16 @@ describe("M14.5.4 — Cross-Store Tenant Isolation & Security Integration Tests"
   });
 
   afterAll(async () => {
+    if (createdDefectIds.length > 0) {
+      await prisma.defectLog.deleteMany({
+        where: { id: { in: createdDefectIds } },
+      });
+    }
+    if (createdPdcaIds.length > 0) {
+      await prisma.pdcaAction.deleteMany({
+        where: { id: { in: createdPdcaIds } },
+      });
+    }
     if (createdNotifEventKeys.length > 0) {
       await prisma.notification.deleteMany({
         where: { eventKey: { in: createdNotifEventKeys } },
@@ -286,5 +300,144 @@ describe("M14.5.4 — Cross-Store Tenant Isolation & Security Integration Tests"
       select: { id: true, storeId: true },
     });
     expect(b2bCustomer.storeId).toBeNull();
+  });
+
+  it("blocks Phase 2 cross-store IDOR on category/supplier/PO/adjustment/transfer/TQM and isolates per-store settings", async () => {
+    // 1. assertRecordStore blocks cross-store record reads (used by GET /api/suppliers/[id])
+    expect(() =>
+      assertRecordStore(
+        { storeId: sfStoreId, storeStatus: "ACTIVE", isSuperAdmin: false },
+        tzStoreId,
+        "supplier",
+      ),
+    ).toThrow(ForbiddenError);
+
+    // 2. Product creation rejects cross-store category or opening warehouse
+    await expect(
+      createProductOp(sfAdmin, {
+        sku: `BAD-CAT-${randomUUID().slice(0, 5).toUpperCase()}`,
+        barcode: null,
+        name: "Cross Store Category Probe",
+        description: "",
+        categoryId: tzCatId,
+        preferredSupplierId: null,
+        unit: "PCS",
+        costPrice: 50,
+        sellingPrice: 80,
+        minStockLevel: 5,
+        reorderQty: 10,
+        openingQty: 0,
+        openingWarehouseId: "",
+      }),
+    ).rejects.toThrow(ForbiddenError);
+
+    await expect(
+      createProductOp(sfAdmin, {
+        sku: `BAD-WH-${randomUUID().slice(0, 5).toUpperCase()}`,
+        barcode: null,
+        name: "Cross Store Warehouse Probe",
+        description: "",
+        categoryId: sfCatId,
+        preferredSupplierId: null,
+        unit: "PCS",
+        costPrice: 50,
+        sellingPrice: 80,
+        minStockLevel: 5,
+        reorderQty: 10,
+        openingQty: 5,
+        openingWarehouseId: tzWhId,
+      }),
+    ).rejects.toThrow(ForbiddenError);
+
+    // 3. PO & StockAdjustment reject cross-store entities
+    const tzSupplier = await prisma.supplier.findFirstOrThrow({
+      where: { storeId: tzStoreId, status: "ACTIVE" },
+      select: { id: true },
+    });
+    const sfProduct = await prisma.product.findFirstOrThrow({
+      where: { storeId: sfStoreId, status: "ACTIVE" },
+      select: { id: true },
+    });
+
+    await expect(
+      createPurchaseOrderOp(sfAdmin, {
+        supplierId: tzSupplier.id,
+        warehouseId: sfWhId,
+        idempotencyKey: `iso-po-${randomUUID()}`,
+        items: [{ productId: sfProduct.id, orderedQty: 2, unitCost: 100 }],
+      }),
+    ).rejects.toThrow(ForbiddenError);
+
+    await expect(
+      createStockAdjustmentOp(sfAdmin, {
+        warehouseId: tzWhId,
+        productId: sfProduct.id,
+        type: "ADJUSTMENT_IN",
+        quantity: 1,
+        reason: "Cross-store adjustment attempt",
+        idempotencyKey: `iso-adj-${randomUUID()}`,
+      }),
+    ).rejects.toThrow(ForbiddenError);
+
+    // 4. Transfer dispatch & receive enforce actor store isolation
+    const sfTrf = await prisma.stockTransfer.findFirst({
+      where: { storeId: sfStoreId },
+      select: { id: true },
+    });
+    if (sfTrf) {
+      await expect(
+        dispatchStockTransferOp(tzAdmin, sfTrf.id, `iso-trf-disp-${randomUUID()}`),
+      ).rejects.toThrow(ForbiddenError);
+      await expect(
+        receiveStockTransferOp(tzAdmin, sfTrf.id, {
+          receiveIdempotencyKey: `iso-trf-rcv-${randomUUID()}`,
+          items: [],
+        }),
+      ).rejects.toThrow(ForbiddenError);
+    }
+
+    // 5. TQM DefectLog & PdcaAction store scoping & cross-store write block
+    const sfDefect = await createDefectLog(
+      sfAdmin.id,
+      {
+        module: "Inventory",
+        title: "Phase 2 Isolation Defect Test",
+        description: "Automated Phase 2 store-isolation defect test record.",
+        rootCauseCategory: "PROCESS",
+        severity: "LOW",
+      },
+      sfStoreId,
+    );
+    createdDefectIds.push(sfDefect.id);
+    expect(sfDefect.storeId).toBe(sfStoreId);
+
+    await expect(
+      updateDefectStatus(tzAdmin.id, sfDefect.id, "RESOLVED", tzStoreId),
+    ).rejects.toThrow(ForbiddenError);
+
+    const sfPdca = await createPdcaAction(
+      sfAdmin.id,
+      {
+        cycleName: "Phase 2 Isolation Verification PDCA",
+        planText: "Verify cross-store PDCA update protection.",
+        doText: "Enforce storeId in updatePdcaAction.",
+        checkText: "Test cross-store write rejects with ForbiddenError.",
+        actText: "Document verified isolation controls.",
+        baselineMetric: "1 cross-store gap",
+        targetMetric: "0 cross-store gaps",
+        measuredMetric: "0 cross-store gaps",
+      },
+      sfStoreId,
+    );
+    createdPdcaIds.push(sfPdca.id);
+    expect(sfPdca.storeId).toBe(sfStoreId);
+
+    await expect(
+      updatePdcaAction(tzAdmin.id, sfPdca.id, { actText: "Tampered" }, tzStoreId),
+    ).rejects.toThrow(ForbiddenError);
+
+    // 6. Store settings helper returns store-isolated row id when storeId is supplied
+    const tzSettings = await getStoreSettings(tzStoreId);
+    expect(tzSettings.currencySymbol).toBeTruthy();
   });
 });

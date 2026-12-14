@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { CustomerPortal } from "@/components/customer-portal";
 import { AuthError, ForbiddenError, requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getStoreSettings } from "@/server/store-settings";
 import { PERMISSIONS } from "@/lib/rbac";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +37,7 @@ export default async function CustomerPortalPage() {
   const managerStoreId = canManageOrders && !actor.isSuperAdmin ? requireStoreScope(actor) : null;
 
   const [settings, warehouses, products, orders] = await Promise.all([
-    prisma.systemSetting.findUnique({ where: { id: "GLOBAL" } }),
+    getStoreSettings(managerStoreId),
     prisma.warehouse.findMany({
       where: {
         isActive: true,

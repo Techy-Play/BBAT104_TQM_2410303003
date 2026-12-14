@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { PERMISSIONS } from "@/lib/rbac";
@@ -9,13 +9,22 @@ import { runReliableTransaction } from "@/server/db-tx";
 
 export async function GET() {
   try {
-    await requireAuth([PERMISSIONS.ADMIN_ROLES_MANAGE, PERMISSIONS.ADMIN_USERS_MANAGE], {
+    const actor = await requireAuth([PERMISSIONS.ADMIN_ROLES_MANAGE, PERMISSIONS.ADMIN_USERS_MANAGE], {
       resource: "GET /api/admin/roles",
     });
+    const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
 
     await ensureSystemRolesSynced();
 
     const roles = await prisma.customRole.findMany({
+      where: storeId
+        ? {
+            OR: [
+              { isSystem: true, code: { not: "SUPER_ADMIN" } },
+              { storeId },
+            ],
+          }
+        : undefined,
       orderBy: [{ isSystem: "desc" }, { name: "asc" }],
       select: {
         id: true,
@@ -84,10 +93,15 @@ export async function POST(request: Request) {
     }
 
     const uniquePerms = Array.from(new Set(parsed.permissions));
+    const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
+    if (!actor.isSuperAdmin && uniquePerms.some((p) => p.startsWith("PLATFORM_"))) {
+      return jsonError("Store Administrators cannot grant platform-level permissions.", 403);
+    }
 
     const created = await runReliableTransaction(async (tx) => {
       const role = await tx.customRole.create({
         data: {
+          storeId,
           code,
           name: parsed.name,
           description: parsed.description || null,
@@ -115,6 +129,7 @@ export async function POST(request: Request) {
 
       await tx.auditLog.create({
         data: {
+          storeId,
           entityType: "CustomRole",
           entityId: role.id,
           action: "ROLE_CREATE",

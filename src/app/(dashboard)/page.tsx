@@ -21,6 +21,7 @@ import { DashboardAnalytics } from "@/components/dashboard-analytics";
 import { DashboardQuickSearchCard } from "@/components/dashboard-quick-search-card";
 import { AuthError, requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getStoreSettings } from "@/server/store-settings";
 import { PERMISSIONS, ROLE_META } from "@/lib/rbac";
 import { getDashboardAnalytics } from "@/server/analytics";
 
@@ -79,7 +80,7 @@ export default async function WorkspaceOverviewPage() {
             },
           })
         : Promise.resolve([]),
-      prisma.systemSetting.findUnique({ where: { id: "GLOBAL" } }),
+      getStoreSettings(storeId),
       canSeeInventory
         ? prisma.product.findMany({
             where: { storeId, status: "ACTIVE" },

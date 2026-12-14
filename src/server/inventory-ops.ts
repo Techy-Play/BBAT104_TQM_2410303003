@@ -1,5 +1,6 @@
 import { Prisma, type AdjustmentType, type Role, type StockMovementType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { getStoreSettings } from "@/server/store-settings";
 import {
   assertNotSelfApproval,
   ForbiddenError,
@@ -95,7 +96,7 @@ export async function createMaterialIssueOp(
   const productIds = Array.from(new Set(input.items.map((i) => i.productId)));
   const products = await prisma.product.findMany({
     where: { id: { in: productIds } },
-    select: { id: true, sku: true, name: true, status: true, weightedAvgCost: true },
+    select: { id: true, sku: true, name: true, status: true, weightedAvgCost: true, storeId: true },
   });
   const productMap = new Map(products.map((p) => [p.id, p]));
 
@@ -106,6 +107,11 @@ export async function createMaterialIssueOp(
     if (!product) {
       throw new DomainConflictError(`Product ${line.productId} not found.`);
     }
+    if (product.storeId !== warehouse.storeId) {
+      throw new ForbiddenError(
+        `Product ${product.sku} belongs to another store and cannot be issued from this warehouse.`,
+      );
+    }
     if (product.status !== "ACTIVE") {
       throw new InactiveEntityError(
         `Cannot issue inactive or discontinued product ${product.sku} (${product.name}).`,
@@ -115,19 +121,7 @@ export async function createMaterialIssueOp(
     totalEstimatedValue += line.issuedQty * Number(product.weightedAvgCost);
   }
 
-  const settings = await prisma.systemSetting.upsert({
-    where: { id: "GLOBAL" },
-    update: {},
-    create: {
-      id: "GLOBAL",
-      currencyCode: "INR",
-      currencySymbol: "₹",
-      adjustmentQtyThreshold: 25,
-      adjustmentValueThreshold: 10000.0,
-      issueQtyThreshold: 25,
-      issueValueThreshold: 10000.0,
-    },
-  });
+  const settings = await getStoreSettings(warehouse.storeId);
 
   const requiresApproval =
     totalQty > settings.issueQtyThreshold ||
@@ -560,7 +554,7 @@ export async function createMaterialReturnOp(
 }
 
 export async function createStockAdjustmentOp(
-  actor: { id: string; role: Role },
+  actor: { id: string; role: Role; storeId?: string | null },
   input: CreateAdjustmentInput,
 ) {
   const existingByKey = await prisma.stockAdjustment.findFirst({
@@ -575,36 +569,30 @@ export async function createStockAdjustmentOp(
     );
   }
 
-  const [warehouse, product, settings] = await Promise.all([
+  const [warehouse, product] = await Promise.all([
     prisma.warehouse.findUnique({
       where: { id: input.warehouseId },
       select: { id: true, isActive: true, storeId: true },
     }),
     prisma.product.findUnique({
       where: { id: input.productId },
-      select: { id: true, sku: true, weightedAvgCost: true },
-    }),
-    prisma.systemSetting.upsert({
-      where: { id: "GLOBAL" },
-      update: {},
-      create: {
-        id: "GLOBAL",
-        currencyCode: "INR",
-        currencySymbol: "₹",
-        adjustmentQtyThreshold: 25,
-        adjustmentValueThreshold: 10000.0,
-        issueQtyThreshold: 25,
-        issueValueThreshold: 10000.0,
-      },
+      select: { id: true, sku: true, weightedAvgCost: true, storeId: true },
     }),
   ]);
 
   if (!warehouse || !warehouse.isActive) {
     throw new InactiveEntityError("Selected warehouse is inactive or does not exist.");
   }
+  if (actor.storeId && warehouse.storeId !== actor.storeId) {
+    throw new ForbiddenError("Cross-store warehouse access denied.");
+  }
   if (!product) {
     throw new DomainConflictError("Product not found.");
   }
+  if (product.storeId !== warehouse.storeId) {
+    throw new ForbiddenError("Product belongs to another store.");
+  }
+  const settings = await getStoreSettings(warehouse.storeId);
 
   const estimatedValue = input.quantity * Number(product.weightedAvgCost);
   const requiresAdminApproval =

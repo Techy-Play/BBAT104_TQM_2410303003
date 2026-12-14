@@ -3,6 +3,7 @@ import { ForbiddenCard } from "@/components/forbidden-card";
 import { SuppliersWorkspace, type SupplierRow } from "@/components/suppliers-workspace";
 import { AuthError, ForbiddenError, requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getStoreSettings } from "@/server/store-settings";
 import { PERMISSIONS } from "@/lib/rbac";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +21,7 @@ export default async function SuppliersPage() {
   const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
 
   const [settings, rawSuppliers] = await Promise.all([
-    prisma.systemSetting.findUnique({ where: { id: "GLOBAL" } }),
+    getStoreSettings(storeId),
     prisma.supplier.findMany({
       where: storeId ? { storeId } : undefined,
       orderBy: [{ status: "asc" }, { name: "asc" }],

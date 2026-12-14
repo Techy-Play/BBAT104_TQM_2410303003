@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { assertRecordStore, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 import { handleApiError, jsonError, updateSupplierSchema } from "@/lib/validations";
@@ -10,7 +10,9 @@ export async function GET(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    await requireAuth(PERMISSIONS.SUPPLIER_VIEW, { resource: "GET /api/suppliers/[id]" });
+    const actor = await requireAuth(PERMISSIONS.SUPPLIER_VIEW, {
+      resource: "GET /api/suppliers/[id]",
+    });
     const { id } = await context.params;
 
     const supplier = await prisma.supplier.findUnique({
@@ -37,6 +39,7 @@ export async function GET(
     if (!supplier) {
       return jsonError("Supplier not found.", 404);
     }
+    assertRecordStore(actor, supplier.storeId, "supplier");
 
     return NextResponse.json({
       supplier: {

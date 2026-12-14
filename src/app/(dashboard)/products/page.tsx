@@ -3,6 +3,7 @@ import { ForbiddenCard } from "@/components/forbidden-card";
 import { ProductsWorkspace, type ProductRow } from "@/components/products-workspace";
 import { AuthError, ForbiddenError, requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getStoreSettings } from "@/server/store-settings";
 import { PERMISSIONS } from "@/lib/rbac";
 import { searchProductsOptimized } from "@/server/search";
 
@@ -29,7 +30,7 @@ export default async function ProductsPage({
 
   const [settings, categories, suppliers, warehouses, initialSearch, presets] =
     await Promise.all([
-      prisma.systemSetting.findUnique({ where: { id: "GLOBAL" } }),
+      getStoreSettings(storeId),
       prisma.category.findMany({
         where: storeFilter,
         orderBy: { name: "asc" },

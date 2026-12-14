@@ -7,8 +7,10 @@ import type {
 } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { ForbiddenError } from "@/lib/rbac";
 import { runReliableTransaction } from "@/server/db-tx";
 import { runStockReconciliation } from "@/server/reconciliation";
+import { DomainConflictError } from "@/server/stock-engine";
 
 export function calculateRpn(
   severity: number,
@@ -324,12 +326,14 @@ export async function createDefectLog(
     severity: DefectSeverity;
     fmeaItemId?: string;
   },
+  storeId?: string | null,
 ) {
   const defectCode = `DEF-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${randomBytes(2).toString("hex").toUpperCase()}`;
 
   return runReliableTransaction(async (tx) => {
     const created = await tx.defectLog.create({
       data: {
+        ...(storeId ? { storeId } : {}),
         defectCode,
         module: input.module,
         title: input.title,
@@ -348,6 +352,7 @@ export async function createDefectLog(
 
     await tx.auditLog.create({
       data: {
+        ...(storeId ? { storeId } : {}),
         entityType: "DEFECT",
         entityId: created.id,
         action: "DEFECT_LOGGED",
@@ -368,8 +373,20 @@ export async function updateDefectStatus(
   actorId: string,
   defectId: string,
   status: DefectStatus,
+  storeId?: string | null,
 ) {
   return runReliableTransaction(async (tx) => {
+    const existing = await tx.defectLog.findUnique({
+      where: { id: defectId },
+      select: { id: true, storeId: true },
+    });
+    if (!existing) {
+      throw new DomainConflictError("Defect log not found.");
+    }
+    if (storeId && existing.storeId !== storeId) {
+      throw new ForbiddenError("Cross-store access denied for this defect log.");
+    }
+
     const updated = await tx.defectLog.update({
       where: { id: defectId },
       data: {
@@ -384,6 +401,7 @@ export async function updateDefectStatus(
 
     await tx.auditLog.create({
       data: {
+        ...(existing.storeId ? { storeId: existing.storeId } : {}),
         entityType: "DEFECT",
         entityId: updated.id,
         action: "DEFECT_STATUS_UPDATED",
@@ -413,10 +431,12 @@ export async function createPdcaAction(
     measuredMetric: string;
     defectLogId?: string;
   },
+  storeId?: string | null,
 ) {
   return runReliableTransaction(async (tx) => {
     const created = await tx.pdcaAction.create({
       data: {
+        ...(storeId ? { storeId } : {}),
         cycleName: input.cycleName,
         planText: input.planText,
         doText: input.doText,
@@ -437,6 +457,7 @@ export async function createPdcaAction(
 
     await tx.auditLog.create({
       data: {
+        ...(storeId ? { storeId } : {}),
         entityType: "PDCA",
         entityId: created.id,
         action: "PDCA_CREATED",
@@ -463,8 +484,20 @@ export async function updatePdcaAction(
     actText?: string;
     measuredMetric?: string;
   },
+  storeId?: string | null,
 ) {
   return runReliableTransaction(async (tx) => {
+    const existing = await tx.pdcaAction.findUnique({
+      where: { id: pdcaId },
+      select: { id: true, storeId: true },
+    });
+    if (!existing) {
+      throw new DomainConflictError("PDCA cycle not found.");
+    }
+    if (storeId && existing.storeId !== storeId) {
+      throw new ForbiddenError("Cross-store access denied for this PDCA cycle.");
+    }
+
     const updated = await tx.pdcaAction.update({
       where: { id: pdcaId },
       data: {
@@ -484,6 +517,7 @@ export async function updatePdcaAction(
 
     await tx.auditLog.create({
       data: {
+        ...(existing.storeId ? { storeId: existing.storeId } : {}),
         entityType: "PDCA",
         entityId: updated.id,
         action: "PDCA_UPDATED",

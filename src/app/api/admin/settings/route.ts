@@ -1,18 +1,21 @@
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 import { handleApiError, updateSystemSettingsSchema } from "@/lib/validations";
 
 export async function GET() {
   try {
-    await requireAuth(PERMISSIONS.PRODUCT_VIEW, { resource: "GET /api/admin/settings" });
+    const actor = await requireAuth(PERMISSIONS.PRODUCT_VIEW, { resource: "GET /api/admin/settings" });
+    const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
+    const settingId = storeId ? `STORE_${storeId}` : "GLOBAL";
 
     const settings = await prisma.systemSetting.upsert({
-      where: { id: "GLOBAL" },
+      where: { id: settingId },
       update: {},
       create: {
-        id: "GLOBAL",
+        id: settingId,
+        ...(storeId ? { storeId } : {}),
         currencyCode: "INR",
         currencySymbol: "₹",
         adjustmentQtyThreshold: 25,
@@ -39,15 +42,17 @@ export async function PATCH(request: Request) {
     const actor = await requireAuth(PERMISSIONS.ADMIN_SETTINGS_MANAGE, {
       resource: "PATCH /api/admin/settings",
     });
+    const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
+    const settingId = storeId ? `STORE_${storeId}` : "GLOBAL";
 
     const body = await request.json();
     const parsed = updateSystemSettingsSchema.parse(body);
 
     const updated = await prisma.$transaction(async (tx) => {
-      const existing = await tx.systemSetting.findUnique({ where: { id: "GLOBAL" } });
+      const existing = await tx.systemSetting.findUnique({ where: { id: settingId } });
 
       const next = await tx.systemSetting.upsert({
-        where: { id: "GLOBAL" },
+        where: { id: settingId },
         update: {
           currencyCode: parsed.currencyCode,
           currencySymbol: parsed.currencySymbol,
@@ -62,7 +67,8 @@ export async function PATCH(request: Request) {
           updatedById: actor.id,
         },
         create: {
-          id: "GLOBAL",
+          id: settingId,
+          ...(storeId ? { storeId } : {}),
           currencyCode: parsed.currencyCode,
           currencySymbol: parsed.currencySymbol,
           adjustmentQtyThreshold: parsed.adjustmentQtyThreshold,
@@ -73,10 +79,29 @@ export async function PATCH(request: Request) {
         },
       });
 
+      if (storeId) {
+        await tx.store.update({
+          where: { id: storeId },
+          data: {
+            currencyCode: parsed.currencyCode,
+            currencySymbol: parsed.currencySymbol,
+            adjustmentQtyThreshold: parsed.adjustmentQtyThreshold,
+            adjustmentValueThreshold: parsed.adjustmentValueThreshold,
+            ...(parsed.issueQtyThreshold !== undefined
+              ? { issueQtyThreshold: parsed.issueQtyThreshold }
+              : {}),
+            ...(parsed.issueValueThreshold !== undefined
+              ? { issueValueThreshold: parsed.issueValueThreshold }
+              : {}),
+          },
+        });
+      }
+
       await tx.auditLog.create({
         data: {
+          storeId,
           entityType: "SystemSetting",
-          entityId: "GLOBAL",
+          entityId: settingId,
           action: "SETTINGS_UPDATE",
           actorId: actor.id,
           reason: "Updated currency or approval thresholds",

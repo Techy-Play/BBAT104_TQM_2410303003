@@ -1,5 +1,6 @@
 import type { ProductStatus, ProductUnit, SupplierStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { ForbiddenError } from "@/lib/rbac";
 import {
   applyStockMovements,
   DomainConflictError,
@@ -82,9 +83,16 @@ export async function createProductOp(
   if (!category) {
     throw new DomainConflictError("Selected category does not exist.");
   }
+  const expectedStoreId = storeId ?? category.storeId;
+  if (category.storeId !== expectedStoreId) {
+    throw new ForbiddenError("Cross-store category assignment is not allowed.");
+  }
   if (normalizedSupplierId) {
     if (!supplier) {
       throw new DomainConflictError("Selected supplier does not exist.");
+    }
+    if (supplier.storeId && supplier.storeId !== expectedStoreId) {
+      throw new ForbiddenError("Cross-store supplier assignment is not allowed.");
     }
     if (supplier.status !== "ACTIVE") {
       throw new InactiveEntityError(
@@ -97,6 +105,9 @@ export async function createProductOp(
       throw new InactiveEntityError(
         "Opening stock warehouse is invalid or inactive.",
       );
+    }
+    if (warehouse.storeId !== expectedStoreId) {
+      throw new ForbiddenError("Cross-store opening warehouse assignment is not allowed.");
     }
   }
 

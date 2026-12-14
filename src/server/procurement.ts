@@ -272,7 +272,7 @@ export async function resolvePurchaseRequestOp(
 }
 
 export async function createPurchaseOrderOp(
-  actor: { id: string; role: Role },
+  actor: { id: string; role: Role; storeId?: string | null },
   input: {
     prId?: string | null;
     supplierId: string;
@@ -298,7 +298,7 @@ export async function createPurchaseOrderOp(
   const [supplier, warehouse] = await Promise.all([
     prisma.supplier.findUnique({
       where: { id: input.supplierId },
-      select: { id: true, code: true, name: true, status: true },
+      select: { id: true, code: true, name: true, status: true, storeId: true, linkedStoreId: true },
     }),
     prisma.warehouse.findUnique({
       where: { id: input.warehouseId },
@@ -317,6 +317,12 @@ export async function createPurchaseOrderOp(
   if (!warehouse || !warehouse.isActive) {
     throw new InactiveEntityError("Destination warehouse is inactive or does not exist.");
   }
+  if (actor.storeId && warehouse.storeId !== actor.storeId) {
+    throw new ForbiddenError("Cross-store warehouse access denied for Purchase Order.");
+  }
+  if (supplier.storeId && supplier.storeId !== warehouse.storeId) {
+    throw new ForbiddenError("Cross-store supplier assignment is not allowed for Purchase Order.");
+  }
 
   const productIds = Array.from(new Set(input.items.map((i) => i.productId)));
   if (productIds.length !== input.items.length) {
@@ -324,7 +330,7 @@ export async function createPurchaseOrderOp(
   }
 
   const products = await prisma.product.findMany({
-    where: { id: { in: productIds } },
+    where: { id: { in: productIds }, storeId: warehouse.storeId },
     select: { id: true, sku: true, status: true },
   });
   const productMap = new Map(products.map((p) => [p.id, p]));
@@ -522,7 +528,7 @@ export async function resolvePurchaseOrderOp(
 }
 
 export async function createGoodsReceiptOp(
-  actor: { id: string; role: Role },
+  actor: { id: string; role: Role; storeId?: string | null },
   input: {
     poId: string;
     idempotencyKey: string;
@@ -567,6 +573,9 @@ export async function createGoodsReceiptOp(
       const po = poRows[0];
       if (!po) {
         throw new DomainConflictError("Purchase Order not found.");
+      }
+      if (actor.storeId && po.storeId !== actor.storeId) {
+        throw new ForbiddenError("Cross-store goods receipt is not allowed.");
       }
       if (po.status !== "APPROVED" && po.status !== "PARTIALLY_RECEIVED") {
         throw new DomainConflictError(

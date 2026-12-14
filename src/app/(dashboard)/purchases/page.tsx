@@ -7,6 +7,7 @@ import {
 } from "@/components/purchases-workspace";
 import { AuthError, ForbiddenError, requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getStoreSettings } from "@/server/store-settings";
 import { PERMISSIONS } from "@/lib/rbac";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +36,7 @@ export default async function PurchasesPage() {
 
   const [settings, warehouses, activeSuppliers, activeProducts, prs, pos] =
     await Promise.all([
-      prisma.systemSetting.findUnique({ where: { id: "GLOBAL" } }),
+      getStoreSettings(storeId),
       prisma.warehouse.findMany({
         where: { ...storeFilter, isActive: true },
         orderBy: { code: "asc" },

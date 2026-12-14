@@ -171,6 +171,9 @@ export async function resolveStockTransferOp(
     throw new DomainConflictError("Stock Transfer not found.");
   }
   if (actor.storeId && transfer.storeId !== actor.storeId) {
+    throw new ForbiddenError("Cross-store transfer receipt is not allowed.");
+  }
+  if (actor.storeId && transfer.storeId !== actor.storeId) {
     throw new ForbiddenError("Cross-store access denied for this transfer.");
   }
   if (transfer.status !== "REQUESTED") {
@@ -273,6 +276,9 @@ export async function dispatchStockTransferOp(
 
   if (!preCheck) {
     throw new DomainConflictError("Stock Transfer not found.");
+  }
+  if (actor.storeId && preCheck.storeId !== actor.storeId) {
+    throw new ForbiddenError("Cross-store transfer dispatch is not allowed.");
   }
   if (preCheck.status !== "APPROVED") {
     throw new DomainConflictError(
@@ -404,6 +410,9 @@ export async function receiveStockTransferOp(
 
   if (!transfer) {
     throw new DomainConflictError("Stock Transfer not found.");
+  }
+  if (actor.storeId && transfer.storeId !== actor.storeId) {
+    throw new ForbiddenError("Cross-store transfer receipt is not allowed.");
   }
   if (transfer.status !== "DISPATCHED") {
     throw new DomainConflictError(
