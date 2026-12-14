@@ -7,6 +7,7 @@ import {
 } from "@/components/purchases-workspace";
 import { AuthError, ForbiddenError, requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { listStoreInvoices } from "@/server/ap-invoices";
 import { getStoreSettings } from "@/server/store-settings";
 import { PERMISSIONS } from "@/lib/rbac";
 
@@ -22,6 +23,8 @@ export default async function PurchasesPage() {
         PERMISSIONS.PR_APPROVE,
         PERMISSIONS.PO_CREATE,
         PERMISSIONS.PO_APPROVE,
+        PERMISSIONS.INVOICE_CREATE,
+        PERMISSIONS.INVOICE_APPROVE,
       ],
       { resource: "PAGE /purchases" },
     );
@@ -34,7 +37,7 @@ export default async function PurchasesPage() {
   const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
   const storeFilter = storeId ? { storeId } : {};
 
-  const [settings, warehouses, activeSuppliers, activeProducts, prs, pos] =
+  const [settings, warehouses, activeSuppliers, activeProducts, prs, pos, initialInvoices] =
     await Promise.all([
       getStoreSettings(storeId),
       prisma.warehouse.findMany({
@@ -92,6 +95,7 @@ export default async function PurchasesPage() {
           },
         },
       }),
+      listStoreInvoices(storeId),
     ]);
 
   const initialPrs: PrRow[] = prs.map((pr) => ({
@@ -150,6 +154,7 @@ export default async function PurchasesPage() {
       }))}
       initialPrs={initialPrs}
       initialPos={initialPos}
+      initialInvoices={initialInvoices}
     />
   );
 }

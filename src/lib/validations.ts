@@ -640,3 +640,48 @@ export const updateStoreStatusSchema = z.object({
   status: z.enum(["ACTIVE", "SUSPENDED"]),
   reason: z.string().trim().max(240).optional().default(""),
 });
+
+export const createSupplierInvoiceSchema = z.object({
+  poId: z.string().uuid("Select a valid Purchase Order."),
+  grnId: z.string().uuid().optional().nullable(),
+  vendorInvoiceNumber: z
+    .string()
+    .trim()
+    .min(2, "Vendor invoice number is required.")
+    .max(64),
+  invoiceDate: z.string().trim().min(8, "Invoice date is required."),
+  dueDate: z.string().trim().optional().nullable(),
+  taxAmount: z.coerce.number().min(0, "Tax cannot be negative.").max(10_000_000).default(0),
+  notes: z.string().trim().max(240).optional().default(""),
+  idempotencyKey: z.string().trim().min(8, "Idempotency key required.").max(80),
+  items: z
+    .array(
+      z.object({
+        poItemId: z.string().uuid(),
+        invoicedQty: z.coerce.number().int().positive("Invoiced quantity must be >= 1."),
+        unitCost: z.coerce.number().min(0, "Unit cost cannot be negative.").max(10_000_000),
+      }),
+    )
+    .min(1, "Include at least one invoice line item."),
+});
+
+export const resolveSupplierInvoiceSchema = z
+  .object({
+    decision: z.enum(["APPROVE", "REJECT"]),
+    reason: z.string().trim().max(240).optional(),
+  })
+  .superRefine((data, ctx) => {
+    const reason = data.reason?.trim() ?? "";
+    if (reason.length < 5) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["reason"],
+        message: "Provide a meaningful justification of at least 5 characters.",
+      });
+    }
+  });
+
+export const recordInvoicePaymentSchema = z.object({
+  paymentAmount: z.coerce.number().positive("Payment amount must be greater than zero."),
+  paymentReference: z.string().trim().min(2, "Payment reference is required.").max(80),
+});

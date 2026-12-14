@@ -2,8 +2,12 @@
 
 import type { Role } from "@prisma/client";
 import { hasPermission, PERMISSIONS } from "@/lib/rbac";
-import { ArrowRightCircle, Check, FileText, Plus, ShoppingCart, X } from "lucide-react";
+import { ArrowRightCircle, Check, FileText, Plus, Receipt, ShoppingCart, X } from "lucide-react";
 import { useCallback, useState } from "react";
+import {
+  InvoicesApPanel,
+  type SupplierInvoiceRow,
+} from "@/components/invoices-ap-panel";
 import { useAppUi } from "@/components/providers";
 import { RejectReasonDialog } from "@/components/reject-reason-dialog";
 import { FormattedDateTime } from "@/components/ui/formatted-date";
@@ -88,6 +92,7 @@ export function PurchasesWorkspace({
   activeProducts,
   initialPrs,
   initialPos,
+  initialInvoices,
 }: {
   currentUserId: string;
   userRole: Role;
@@ -98,9 +103,10 @@ export function PurchasesWorkspace({
   activeProducts: ProductOption[];
   initialPrs: PrRow[];
   initialPos: PoRow[];
+  initialInvoices: SupplierInvoiceRow[];
 }) {
   const { pushToast } = useAppUi();
-  const [tab, setTab] = useState<"prs" | "pos">("prs");
+  const [tab, setTab] = useState<"prs" | "pos" | "invoices">("prs");
 
   const canCreatePr = hasPermission(userRole, PERMISSIONS.PR_CREATE, permissions);
   const canApprovePr = hasPermission(userRole, PERMISSIONS.PR_APPROVE, permissions);
@@ -109,6 +115,7 @@ export function PurchasesWorkspace({
 
   const [prs, setPrs] = useState<PrRow[]>(initialPrs);
   const [pos, setPos] = useState<PoRow[]>(initialPos);
+  const [invoices, setInvoices] = useState<SupplierInvoiceRow[]>(initialInvoices);
 
   // Create PR state
   const [prWhId, setPrWhId] = useState(warehouses[0]?.id ?? "");
@@ -137,12 +144,14 @@ export function PurchasesWorkspace({
   } | null>(null);
 
   const reloadAll = useCallback(async () => {
-    const [prRes, poRes] = await Promise.all([
+    const [prRes, poRes, invRes] = await Promise.all([
       fetch("/api/purchases/requests"),
       fetch("/api/purchases/orders"),
+      fetch("/api/purchases/invoices"),
     ]);
     if (prRes.ok) setPrs((await prRes.json()).purchaseRequests);
     if (poRes.ok) setPos((await poRes.json()).purchaseOrders);
+    if (invRes.ok) setInvoices((await invRes.json()).invoices ?? []);
   }, []);
 
   async function handleCreatePr(e: React.FormEvent) {
@@ -348,6 +357,18 @@ export function PurchasesWorkspace({
           >
             <ShoppingCart className="h-3.5 w-3.5" />
             <span>Purchase Orders ({pos.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("invoices")}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ${
+              tab === "invoices"
+                ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                : "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-[#292929] dark:bg-[#111111] dark:text-[#A3A3A3]"
+            }`}
+          >
+            <Receipt className="h-3.5 w-3.5" />
+            <span>3-Way Invoices &amp; AP ({invoices.length})</span>
           </button>
         </div>
       </div>
@@ -774,6 +795,18 @@ export function PurchasesWorkspace({
             </div>
           </div>
         </div>
+      )}
+
+      {tab === "invoices" && (
+        <InvoicesApPanel
+          currentUserId={currentUserId}
+          userRole={userRole}
+          permissions={permissions}
+          currencySymbol={currencySymbol}
+          pos={pos}
+          invoices={invoices}
+          onReload={reloadAll}
+        />
       )}
 
       <RejectReasonDialog
