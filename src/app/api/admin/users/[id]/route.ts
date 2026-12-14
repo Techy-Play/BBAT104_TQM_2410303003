@@ -1,7 +1,7 @@
 import { Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { assertRecordStore, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { PERMISSIONS } from "@/lib/rbac";
@@ -43,6 +43,7 @@ export async function PATCH(
         department: true,
         role: true,
         customRoleId: true,
+        storeId: true,
         supplierId: true,
         isActive: true,
         mustChangePassword: true,
@@ -52,6 +53,13 @@ export async function PATCH(
 
     if (!existing) {
       return jsonError("User not found.", 404);
+    }
+
+    if (!actor.isSuperAdmin) {
+      if (existing.role === "SUPER_ADMIN") {
+        return jsonError("Store Administrators cannot modify Platform Super Admin accounts.", 403);
+      }
+      assertRecordStore(actor, existing.storeId, "user account");
     }
 
     if (parsed.email && parsed.email !== existing.email) {
@@ -109,6 +117,10 @@ export async function PATCH(
       });
       nextCustomRoleId = sysRole?.id ?? null;
       roleChanged = true;
+    }
+
+    if (!actor.isSuperAdmin && roleChanged && nextRole === "SUPER_ADMIN") {
+      return jsonError("Store Administrators cannot promote users to Platform Super Admin.", 403);
     }
 
     // Prevent self-lockout and prevent removing the last active administrator in the system

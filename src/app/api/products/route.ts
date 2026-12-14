@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, requireStoreScope } from "@/lib/auth";
 import { PERMISSIONS } from "@/lib/rbac";
 import { createProductSchema, handleApiError } from "@/lib/validations";
 import { createProductOp } from "@/server/catalog";
@@ -12,10 +12,12 @@ import {
 export async function GET(request: Request) {
   const apiStart = performance.now();
   try {
-    await requireAuth(PERMISSIONS.PRODUCT_VIEW, { resource: "GET /api/products" });
+    const actor = await requireAuth(PERMISSIONS.PRODUCT_VIEW, { resource: "GET /api/products" });
+    const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
 
     const { searchParams } = new URL(request.url);
     const params: ProductSearchParams = {
+      storeId,
       q: searchParams.get("q")?.trim() ?? "",
       categoryId: searchParams.get("categoryId")?.trim() ?? "",
       supplierId: searchParams.get("supplierId")?.trim() ?? "",

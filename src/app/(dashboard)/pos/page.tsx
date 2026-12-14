@@ -2,7 +2,7 @@ import { ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PosTerminal } from "@/components/pos-terminal";
-import { AuthError, ForbiddenError, requireAuth } from "@/lib/auth";
+import { AuthError, ForbiddenError, requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 
@@ -31,15 +31,21 @@ export default async function PosPage() {
     throw error;
   }
 
+  const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
+  const storeFilter = storeId ? { storeId } : {};
+
   const canViewAll =
     actor.permissions.includes(PERMISSIONS.ADMIN_AUDIT_VIEW) ||
     actor.permissions.includes(PERMISSIONS.REPORTS_VIEW);
 
   const [settings, warehouses, products, sales] = await Promise.all([
     prisma.systemSetting.findUnique({ where: { id: "GLOBAL" } }),
-    prisma.warehouse.findMany({ where: { isActive: true }, orderBy: { code: "asc" } }),
+    prisma.warehouse.findMany({
+      where: { ...storeFilter, isActive: true },
+      orderBy: { code: "asc" },
+    }),
     prisma.product.findMany({
-      where: { status: "ACTIVE" },
+      where: { ...storeFilter, status: "ACTIVE" },
       orderBy: { name: "asc" },
       select: {
         id: true,
@@ -52,7 +58,10 @@ export default async function PosPage() {
       },
     }),
     prisma.posSale.findMany({
-      where: canViewAll ? undefined : { cashierId: actor.id },
+      where: {
+        ...storeFilter,
+        ...(canViewAll ? {} : { cashierId: actor.id }),
+      },
       orderBy: { createdAt: "desc" },
       take: 40,
       include: {

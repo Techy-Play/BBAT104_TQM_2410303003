@@ -66,7 +66,7 @@ function isUniqueConstraintError(err: unknown, field: string): boolean {
 }
 
 export async function createMaterialIssueOp(
-  actor: { id: string; role: Role },
+  actor: { id: string; role: Role; storeId?: string | null },
   input: CreateMaterialIssueInput,
 ) {
   const existingByKey = await prisma.materialIssue.findUnique({
@@ -83,10 +83,13 @@ export async function createMaterialIssueOp(
 
   const warehouse = await prisma.warehouse.findUnique({
     where: { id: input.warehouseId },
-    select: { id: true, code: true, isActive: true },
+    select: { id: true, code: true, isActive: true, storeId: true },
   });
   if (!warehouse || !warehouse.isActive) {
     throw new InactiveEntityError("Selected warehouse is inactive or does not exist.");
+  }
+  if (actor.storeId && warehouse.storeId !== actor.storeId) {
+    throw new DomainConflictError("Cross-store warehouse access denied.");
   }
 
   const productIds = Array.from(new Set(input.items.map((i) => i.productId)));
@@ -135,6 +138,7 @@ export async function createMaterialIssueOp(
       const issueNumber = generateDocumentNumber("ISS");
       const created = await tx.materialIssue.create({
         data: {
+          storeId: warehouse.storeId,
           issueNumber,
           warehouseId: input.warehouseId,
           recipientDepartment: input.recipientDepartment,
@@ -201,6 +205,7 @@ export async function createMaterialIssueOp(
 
     if (createdIssue.status === "PENDING_APPROVAL") {
       await notifyRoles(["INVENTORY_MANAGER", "ADMIN"], {
+        storeId: warehouse.storeId,
         category: "INVENTORY",
         title: "Material Issue Pending Approval",
         message: `${createdIssue.issueNumber} for ${input.recipientDepartment} exceeds threshold and awaits approval.`,
@@ -569,7 +574,7 @@ export async function createStockAdjustmentOp(
   const [warehouse, product, settings] = await Promise.all([
     prisma.warehouse.findUnique({
       where: { id: input.warehouseId },
-      select: { id: true, isActive: true },
+      select: { id: true, isActive: true, storeId: true },
     }),
     prisma.product.findUnique({
       where: { id: input.productId },
@@ -607,6 +612,7 @@ export async function createStockAdjustmentOp(
       const adjNumber = generateDocumentNumber("ADJ");
       const adj = await tx.stockAdjustment.create({
         data: {
+          storeId: warehouse.storeId,
           adjNumber,
           warehouseId: input.warehouseId,
           productId: input.productId,
@@ -640,6 +646,7 @@ export async function createStockAdjustmentOp(
     });
 
     await notifyRoles(createdAdj.requiresAdminApproval ? ["ADMIN"] : ["INVENTORY_MANAGER", "ADMIN"], {
+      storeId: warehouse.storeId,
       category: "INVENTORY",
       title: "Stock Adjustment Pending Approval",
       message: `${createdAdj.adjNumber} (${input.type}, qty ${input.quantity}) for ${product.sku} awaits approval.`,

@@ -14,10 +14,49 @@ async function main() {
   const dbRoles = await prisma.customRole.findMany({ select: { id: true, code: true } });
   const roleIdByCode = new Map(dbRoles.map((r) => [r.code, r.id]));
 
+  // 0b. Ensure SF-MAIN flagship store and TZ-001 second demo store exist
+  const sfMainStore = await prisma.store.upsert({
+    where: { code: "SF-MAIN" },
+    update: {},
+    create: {
+      id: "store-sf-main",
+      code: "SF-MAIN",
+      name: "StockFlow Flagship Store",
+      location: "Haldwani, Uttarakhand",
+      status: "ACTIVE",
+    },
+  });
+
+  const tzStore = await prisma.store.upsert({
+    where: { code: "TZ-001" },
+    update: {},
+    create: {
+      id: "store-tz-001",
+      code: "TZ-001",
+      name: "TechZone Electronics",
+      location: "Haldwani, Uttarakhand",
+      status: "ACTIVE",
+    },
+  });
+
+  const storeIdByCode = new Map<string, string>([
+    ["SF-MAIN", sfMainStore.id],
+    ["TZ-001", tzStore.id],
+  ]);
+
   // 1. Seed stakeholder demo accounts safely without overwriting existing user passwords
   const seededUsers: Record<string, string> = {};
+  const seededUsersByUsername: Record<string, string> = {};
   for (const account of DEMO_ACCOUNTS) {
     const customRoleId = roleIdByCode.get(account.role) ?? null;
+    const isExternalOrPlatform =
+      account.role === "SUPER_ADMIN" ||
+      account.role === "B2B_CUSTOMER" ||
+      account.role === "SUPPLIER";
+    const resolvedStoreId = isExternalOrPlatform
+      ? null
+      : storeIdByCode.get(account.storeCode ?? "SF-MAIN") ?? sfMainStore.id;
+
     const existingUser = await prisma.user.findFirst({
       where: {
         OR: [{ email: account.email }, { username: account.username }],
@@ -34,11 +73,13 @@ async function main() {
           department: account.department,
           role: account.role,
           customRoleId,
+          storeId: resolvedStoreId,
           isActive: true,
         },
         select: { id: true },
       });
       seededUsers[account.role] = updated.id;
+      seededUsersByUsername[account.username] = updated.id;
     } else {
       const passwordHash = await bcrypt.hash(account.password, 10);
       const created = await prisma.user.create({
@@ -49,6 +90,7 @@ async function main() {
           department: account.department,
           role: account.role,
           customRoleId,
+          storeId: resolvedStoreId,
           passwordHash,
           isActive: true,
           tokenVersion: 1,
@@ -56,10 +98,12 @@ async function main() {
         select: { id: true },
       });
       seededUsers[account.role] = created.id;
+      seededUsersByUsername[account.username] = created.id;
     }
   }
 
-  const adminId = seededUsers.ADMIN!;
+  const adminId = seededUsersByUsername.mega3ac ?? seededUsers.ADMIN!;
+  const tzAdminId = seededUsersByUsername.tz_admin ?? adminId;
   const inventoryManagerId = seededUsers.INVENTORY_MANAGER!;
 
   // 2. Seed global SystemSetting (DEC-18 + Milestone 3 issue thresholds)
@@ -562,6 +606,93 @@ async function main() {
         });
       }
     }
+  }
+
+  // 11. Seed isolated demonstration catalog & warehouse for TZ-001 (TechZone Electronics)
+  const tzWhCount = await prisma.warehouse.count({ where: { storeId: tzStore.id } });
+  if (tzWhCount === 0) {
+    const tzWh = await prisma.warehouse.create({
+      data: {
+        storeId: tzStore.id,
+        code: "TZ-WH-MAIN",
+        name: "TechZone Main Storefront",
+        address: "Nainital Road, Haldwani, Uttarakhand",
+        isActive: true,
+        locations: {
+          create: [{ code: "TZ-A1", zone: "Showroom", description: "Electronics Display & Dispatch" }],
+        },
+      },
+    });
+    const tzCat = await prisma.category.upsert({
+      where: { code: "TZ-PERIPH" },
+      update: {},
+      create: {
+        storeId: tzStore.id,
+        code: "TZ-PERIPH",
+        name: "TechZone Peripherals",
+        description: "Computer peripherals & office electronics",
+      },
+    });
+    const tzProducts = [
+      {
+        sku: "TZ-KB-101",
+        name: "Mechanical Keyboard RGB",
+        costPrice: 1850,
+        sellingPrice: 2799,
+        openingQty: 60,
+      },
+      {
+        sku: "TZ-MS-202",
+        name: "Wireless Ergonomic Mouse",
+        costPrice: 650,
+        sellingPrice: 1099,
+        openingQty: 90,
+      },
+    ];
+    for (const p of tzProducts) {
+      const createdProd = await prisma.product.upsert({
+        where: { sku: p.sku },
+        update: {},
+        create: {
+          storeId: tzStore.id,
+          sku: p.sku,
+          name: p.name,
+          categoryId: tzCat.id,
+          unit: "PCS",
+          costPrice: p.costPrice,
+          weightedAvgCost: p.costPrice,
+          sellingPrice: p.sellingPrice,
+          minStockLevel: 15,
+          reorderQty: 40,
+          status: "ACTIVE",
+          createdById: tzAdminId,
+        },
+      });
+      await prisma.$transaction(async (tx) => {
+        await applyStockMovements(tx, [
+          {
+            productId: createdProd.id,
+            warehouseId: tzWh.id,
+            type: "OPENING_STOCK",
+            quantityDelta: p.openingQty,
+            unitCost: p.costPrice,
+            referenceDocType: "PRODUCT_INIT",
+            referenceDocId: createdProd.id,
+            referenceCode: p.sku,
+            reason: "TechZone Electronics initial demo stock",
+            performedById: tzAdminId,
+          },
+        ]);
+      });
+    }
+    await prisma.stockBalance.updateMany({
+      where: { warehouseId: tzWh.id, storeId: null },
+      data: { storeId: tzStore.id },
+    });
+    await prisma.stockMovement.updateMany({
+      where: { warehouseId: tzWh.id, storeId: null },
+      data: { storeId: tzStore.id },
+    });
   }
 
   console.log("Seed completed successfully.");

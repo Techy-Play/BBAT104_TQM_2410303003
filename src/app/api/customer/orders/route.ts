@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { PERMISSIONS } from "@/lib/rbac";
@@ -25,10 +25,16 @@ export async function GET() {
     );
 
     const canManageAll = actor.permissions.includes(PERMISSIONS.CUSTOMER_ORDER_MANAGE);
+    const storeId = canManageAll && !actor.isSuperAdmin ? requireStoreScope(actor) : null;
 
-    // Mandatory isolation: external B2B customers only see their own orders
+    // Mandatory isolation: external B2B customers only see their own orders;
+    // store managers only see orders placed against their own store.
     const orders = await prisma.customerOrder.findMany({
-      where: canManageAll ? undefined : { customerId: actor.id },
+      where: canManageAll
+        ? storeId
+          ? { storeId }
+          : undefined
+        : { customerId: actor.id },
       orderBy: { createdAt: "desc" },
       take: 50,
       include: {
@@ -86,10 +92,15 @@ export async function POST(request: Request) {
 
       const warehouse = await tx.warehouse.findUnique({
         where: { id: parsed.warehouseId },
-        select: { id: true, isActive: true },
+        select: {
+          id: true,
+          isActive: true,
+          storeId: true,
+          store: { select: { status: true } },
+        },
       });
-      if (!warehouse || !warehouse.isActive) {
-        throw new InactiveEntityError("Selected fulfillment warehouse is inactive.");
+      if (!warehouse || !warehouse.isActive || warehouse.store?.status === "SUSPENDED") {
+        throw new InactiveEntityError("Selected fulfillment warehouse or store is inactive.");
       }
 
       const uniqueIds = Array.from(new Set(parsed.items.map((i) => i.productId)));
@@ -98,7 +109,7 @@ export async function POST(request: Request) {
       }
 
       const products = await tx.product.findMany({
-        where: { id: { in: uniqueIds } },
+        where: { id: { in: uniqueIds }, storeId: warehouse.storeId },
         select: {
           id: true,
           sku: true,
@@ -149,6 +160,8 @@ export async function POST(request: Request) {
 
       const created = await tx.customerOrder.create({
         data: {
+          storeId: warehouse.storeId,
+          buyerStoreId: actor.storeId ?? null,
           orderNumber,
           invoiceNumber,
           customerId: actor.id,
@@ -203,6 +216,7 @@ export async function POST(request: Request) {
       });
 
       await notifyRoles(["ADMIN", "INVENTORY_MANAGER", "STOREKEEPER"], {
+        storeId: order.storeId,
         category: "B2B_ORDER",
         title: "New B2B Customer Order",
         message: `${order.orderNumber} submitted and awaiting fulfillment.`,

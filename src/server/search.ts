@@ -3,6 +3,7 @@ import { extractPostgresPlanSummary } from "@/lib/explain-plan";
 import { prisma } from "@/lib/prisma";
 
 export interface ProductSearchParams {
+  storeId?: string | null;
   q?: string;
   categoryId?: string;
   supplierId?: string;
@@ -33,6 +34,10 @@ const SORT_EXPRESSION_MAP: Record<
 
 function buildWhereConditions(params: ProductSearchParams): Prisma.Sql {
   const conditions: Prisma.Sql[] = [Prisma.sql`1 = 1`];
+
+  if (params.storeId) {
+    conditions.push(Prisma.sql`p."storeId" = ${params.storeId}`);
+  }
 
   const q = params.q?.trim();
   if (q) {
@@ -223,14 +228,16 @@ export async function explainProductSearchPlan(params: ProductSearchParams) {
   return extractPostgresPlanSummary(planRows[0]?.["QUERY PLAN"]);
 }
 
-export async function quickSearchGlobal(queryText: string) {
+export async function quickSearchGlobal(queryText: string, storeId?: string | null) {
   const q = queryText.trim();
   const dbStart = performance.now();
+  const storeFilter = storeId ? { storeId } : {};
 
   const [products, suppliers, purchaseOrders, goodsReceipts, transfers] =
     await Promise.all([
       prisma.product.findMany({
         where: {
+          ...storeFilter,
           OR: [
             { sku: { contains: q, mode: "insensitive" } },
             { barcode: { contains: q, mode: "insensitive" } },
@@ -250,6 +257,7 @@ export async function quickSearchGlobal(queryText: string) {
       }),
       prisma.supplier.findMany({
         where: {
+          ...storeFilter,
           OR: [
             { code: { contains: q, mode: "insensitive" } },
             { name: { contains: q, mode: "insensitive" } },
@@ -260,19 +268,19 @@ export async function quickSearchGlobal(queryText: string) {
         select: { id: true, code: true, name: true, status: true },
       }),
       prisma.purchaseOrder.findMany({
-        where: { poNumber: { contains: q, mode: "insensitive" } },
+        where: { ...storeFilter, poNumber: { contains: q, mode: "insensitive" } },
         take: 4,
         orderBy: { createdAt: "desc" },
         select: { id: true, poNumber: true, status: true, totalAmount: true },
       }),
       prisma.goodsReceipt.findMany({
-        where: { grnNumber: { contains: q, mode: "insensitive" } },
+        where: { ...storeFilter, grnNumber: { contains: q, mode: "insensitive" } },
         take: 4,
         orderBy: { receivedAt: "desc" },
         select: { id: true, grnNumber: true, status: true },
       }),
       prisma.stockTransfer.findMany({
-        where: { transferNumber: { contains: q, mode: "insensitive" } },
+        where: { ...storeFilter, transferNumber: { contains: q, mode: "insensitive" } },
         take: 4,
         orderBy: { requestedAt: "desc" },
         select: { id: true, transferNumber: true, status: true },

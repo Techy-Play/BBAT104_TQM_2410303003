@@ -611,3 +611,32 @@ export const createSupplierDispatchSchema = z.object({
   notes: z.string().trim().max(240).optional().default(""),
   idempotencyKey: z.string().trim().min(8).max(80).optional(),
 });
+
+export const createStoreSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(2, "Store code is required.")
+    .max(24)
+    .regex(/^[A-Z0-9-]+$/, "Store code must use uppercase letters, numbers, and hyphens."),
+  name: z.string().trim().min(2, "Store name is required.").max(100),
+  location: z.string().trim().max(160).optional().default(""),
+  adminName: z.string().trim().min(2, "Store Admin name is required.").max(80),
+  adminEmail: z.string().trim().email("Valid Store Admin email is required.").toLowerCase(),
+  adminUsername: z
+    .string()
+    .trim()
+    .min(3, "Username must be at least 3 characters.")
+    .max(32)
+    .regex(/^[a-z0-9_.-]+$/i, "Username may only contain letters, digits, _, ., and -.")
+    .toLowerCase(),
+  adminPassword: z
+    .string()
+    .min(8, "Initial password must be at least 8 characters.")
+    .max(72),
+});
+
+export const updateStoreStatusSchema = z.object({
+  status: z.enum(["ACTIVE", "SUSPENDED"]),
+  reason: z.string().trim().max(240).optional().default(""),
+});

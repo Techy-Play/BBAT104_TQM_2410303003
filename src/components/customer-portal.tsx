@@ -12,6 +12,7 @@ import { downloadDocumentPdf } from "@/lib/invoice-pdf";
 
 export interface CustomerCatalogItem {
   id: string;
+  storeId?: string | null;
   sku: string;
   name: string;
   unit: string;
@@ -43,7 +44,13 @@ export interface CustomerOrderRow {
 interface CustomerPortalProps {
   currentUserId: string;
   currencySymbol: string;
-  warehouses: Array<{ id: string; code: string; name: string }>;
+  warehouses: Array<{
+    id: string;
+    code: string;
+    name: string;
+    storeId?: string | null;
+    store?: { id: string; code: string; name: string } | null;
+  }>;
   catalog: CustomerCatalogItem[];
   initialOrders: CustomerOrderRow[];
   canCreateOrder: boolean;
@@ -62,7 +69,35 @@ export function CustomerPortal({
   const { pushToast } = useAppUi();
 
   const [orders, setOrders] = useState<CustomerOrderRow[]>(initialOrders);
-  const [warehouseId, setWarehouseId] = useState(warehouses[0]?.id ?? "");
+  const stores = useMemo(() => {
+    const map = new Map<string, { id: string; code: string; name: string }>();
+    for (const w of warehouses) {
+      if (w.store) {
+        map.set(w.store.id, w.store);
+      }
+    }
+    return Array.from(map.values());
+  }, [warehouses]);
+  const [selectedStoreId, setSelectedStoreId] = useState(
+    stores[0]?.id ?? warehouses[0]?.storeId ?? "",
+  );
+  const storeWarehouses = useMemo(
+    () =>
+      selectedStoreId
+        ? warehouses.filter((w) => w.storeId === selectedStoreId)
+        : warehouses,
+    [warehouses, selectedStoreId],
+  );
+  const storeCatalog = useMemo(
+    () =>
+      selectedStoreId
+        ? catalog.filter((c) => !c.storeId || c.storeId === selectedStoreId)
+        : catalog,
+    [catalog, selectedStoreId],
+  );
+  const [warehouseId, setWarehouseId] = useState(
+    storeWarehouses[0]?.id ?? warehouses[0]?.id ?? "",
+  );
   const [selectedProductId, setSelectedProductId] = useState(catalog[0]?.id ?? "");
   const [qty, setQty] = useState(1);
   const [draftLines, setDraftLines] = useState<Array<{ productId: string; qty: number }>>([]);
@@ -290,6 +325,33 @@ export function CustomerPortal({
             </div>
 
             <div className="space-y-3">
+              {stores.length > 0 && (
+                <div>
+                  <label className="block text-xs font-medium text-zinc-600 dark:text-[#A3A3A3]">
+                    Seller Store
+                  </label>
+                  <select
+                    value={selectedStoreId}
+                    onChange={(e) => {
+                      const nextStoreId = e.target.value;
+                      setSelectedStoreId(nextStoreId);
+                      const firstWh = warehouses.find((w) => w.storeId === nextStoreId);
+                      setWarehouseId(firstWh?.id ?? "");
+                      const firstProd = catalog.find((c) => !c.storeId || c.storeId === nextStoreId);
+                      setSelectedProductId(firstProd?.id ?? "");
+                      setDraftLines([]);
+                    }}
+                    className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
+                  >
+                    {stores.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.code} — {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-medium text-zinc-600 dark:text-[#A3A3A3]">
                   Dispatch Warehouse
@@ -302,7 +364,7 @@ export function CustomerPortal({
                   }}
                   className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                 >
-                  {warehouses.map((w) => (
+                  {storeWarehouses.map((w) => (
                     <option key={w.id} value={w.id}>
                       {w.code} — {w.name}
                     </option>
@@ -320,7 +382,7 @@ export function CustomerPortal({
                     onChange={(e) => setSelectedProductId(e.target.value)}
                     className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#111111]"
                   >
-                    {catalog.map((p) => (
+                    {storeCatalog.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.sku} — {p.name} ({p.stockByWarehouse[warehouseId] ?? 0} avail)
                       </option>
@@ -412,7 +474,7 @@ export function CustomerPortal({
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-200 dark:divide-[#292929]">
-                {catalog.map((p) => {
+                {storeCatalog.map((p) => {
                   const totalAvail = Object.values(p.stockByWarehouse).reduce((a, b) => a + b, 0);
                   return (
                     <tr key={p.id}>

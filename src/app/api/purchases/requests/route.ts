@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 import { createPurchaseRequestSchema, handleApiError } from "@/lib/validations";
@@ -7,11 +7,13 @@ import { createPurchaseRequestOp } from "@/server/procurement";
 
 export async function GET() {
   try {
-    await requireAuth(PERMISSIONS.PRODUCT_VIEW, {
+    const actor = await requireAuth(PERMISSIONS.PRODUCT_VIEW, {
       resource: "GET /api/purchases/requests",
     });
+    const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
 
     const prs = await prisma.purchaseRequest.findMany({
+      where: storeId ? { storeId } : undefined,
       orderBy: { createdAt: "desc" },
       take: 40,
       include: {

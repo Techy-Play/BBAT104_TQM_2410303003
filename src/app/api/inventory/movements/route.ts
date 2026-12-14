@@ -1,15 +1,16 @@
 import type { Prisma, StockMovementType } from "@prisma/client";
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 import { handleApiError } from "@/lib/validations";
 
 export async function GET(request: Request) {
   try {
-    await requireAuth(PERMISSIONS.PRODUCT_VIEW, {
+    const actor = await requireAuth(PERMISSIONS.PRODUCT_VIEW, {
       resource: "GET /api/inventory/movements",
     });
+    const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
 
     const { searchParams } = new URL(request.url);
     const warehouseId = searchParams.get("warehouseId")?.trim() ?? "";
@@ -18,6 +19,7 @@ export async function GET(request: Request) {
     const pageSize = Math.min(100, Math.max(10, Number(searchParams.get("pageSize") ?? 30)));
 
     const where: Prisma.StockMovementWhereInput = {
+      ...(storeId ? { storeId } : {}),
       ...(warehouseId ? { warehouseId } : {}),
       ...(type !== "ALL" ? { type: type as StockMovementType } : {}),
     };

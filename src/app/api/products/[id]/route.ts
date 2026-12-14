@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { assertRecordStore, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 import { handleApiError, jsonError, updateProductSchema } from "@/lib/validations";
@@ -10,7 +10,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    await requireAuth(PERMISSIONS.PRODUCT_VIEW, { resource: "GET /api/products/[id]" });
+    const actor = await requireAuth(PERMISSIONS.PRODUCT_VIEW, { resource: "GET /api/products/[id]" });
     const { id } = await context.params;
 
     const product = await prisma.product.findUnique({
@@ -49,6 +49,7 @@ export async function GET(
     if (!product) {
       return jsonError("Product not found.", 404);
     }
+    assertRecordStore(actor, product.storeId, "product");
 
     const totalOnHand = product.stockBalances.reduce((sum, b) => sum + b.quantityOnHand, 0);
 

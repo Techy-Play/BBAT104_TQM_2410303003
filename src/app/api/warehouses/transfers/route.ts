@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 import { createStockTransferSchema, handleApiError } from "@/lib/validations";
@@ -7,11 +7,13 @@ import { createStockTransferOp } from "@/server/transfers";
 
 export async function GET() {
   try {
-    await requireAuth(PERMISSIONS.PRODUCT_VIEW, {
+    const actor = await requireAuth(PERMISSIONS.PRODUCT_VIEW, {
       resource: "GET /api/warehouses/transfers",
     });
+    const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
 
     const transfers = await prisma.stockTransfer.findMany({
+      where: storeId ? { storeId } : undefined,
       orderBy: { requestedAt: "desc" },
       take: 40,
       include: {

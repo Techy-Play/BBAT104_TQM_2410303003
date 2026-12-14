@@ -1,7 +1,7 @@
 import { Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { PERMISSIONS } from "@/lib/rbac";
@@ -14,9 +14,15 @@ const VALID_ROLE_ENUMS = new Set<string>(Object.values(Role));
 
 export async function GET() {
   try {
-    await requireAuth(PERMISSIONS.ADMIN_USERS_MANAGE, { resource: "GET /api/admin/users" });
+    const actor = await requireAuth(PERMISSIONS.ADMIN_USERS_MANAGE, {
+      resource: "GET /api/admin/users",
+    });
+    const actorStoreId = actor.isSuperAdmin ? null : requireStoreScope(actor);
 
     const users = await prisma.user.findMany({
+      where: actorStoreId
+        ? { storeId: actorStoreId, role: { not: "SUPER_ADMIN" } }
+        : undefined,
       orderBy: [{ role: "asc" }, { createdAt: "asc" }],
       select: {
         id: true,
@@ -120,6 +126,16 @@ export async function POST(request: Request) {
       }
     }
 
+    if (!actor.isSuperAdmin && resolvedRole === "SUPER_ADMIN") {
+      return jsonError("Store Administrators cannot create Platform Super Admin accounts.", 403);
+    }
+
+    const actorStoreId = actor.isSuperAdmin ? null : requireStoreScope(actor);
+    const assignedStoreId =
+      resolvedRole === "SUPER_ADMIN" || resolvedRole === "B2B_CUSTOMER" || resolvedRole === "SUPPLIER"
+        ? null
+        : actorStoreId;
+
     const passwordHash = await bcrypt.hash(parsed.password, 10);
 
     const created = await runReliableTransaction(async (tx) => {
@@ -132,6 +148,7 @@ export async function POST(request: Request) {
           passwordHash,
           role: resolvedRole,
           customRoleId: resolvedCustomRoleId,
+          storeId: assignedStoreId,
           supplierId: parsed.supplierId ?? null,
           isActive: parsed.isActive,
           mustChangePassword: parsed.mustChangePassword,
@@ -158,6 +175,7 @@ export async function POST(request: Request) {
 
       await tx.auditLog.create({
         data: {
+          storeId: assignedStoreId,
           entityType: "User",
           entityId: user.id,
           action: "USER_CREATE",

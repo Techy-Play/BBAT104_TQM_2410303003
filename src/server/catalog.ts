@@ -33,9 +33,10 @@ export interface CreateProductInput {
 }
 
 export async function createProductOp(
-  actor: { id: string },
+  actor: { id: string; storeId?: string | null },
   input: CreateProductInput,
 ) {
+  const storeId = actor.storeId ?? null;
   const normalizedBarcode = input.barcode?.trim() ? input.barcode.trim() : null;
   const normalizedSupplierId = input.preferredSupplierId?.trim()
     ? input.preferredSupplierId.trim()
@@ -45,21 +46,27 @@ export async function createProductOp(
     : null;
 
   const [existingSku, existingBarcode, category, supplier, warehouse] = await Promise.all([
-    prisma.product.findUnique({ where: { sku: input.sku }, select: { id: true } }),
+    prisma.product.findFirst({
+      where: { sku: input.sku, ...(storeId ? { storeId } : {}) },
+      select: { id: true },
+    }),
     normalizedBarcode
-      ? prisma.product.findUnique({ where: { barcode: normalizedBarcode }, select: { id: true } })
+      ? prisma.product.findFirst({
+          where: { barcode: normalizedBarcode, ...(storeId ? { storeId } : {}) },
+          select: { id: true },
+        })
       : Promise.resolve(null),
-    prisma.category.findUnique({ where: { id: input.categoryId }, select: { id: true } }),
+    prisma.category.findUnique({ where: { id: input.categoryId }, select: { id: true, storeId: true } }),
     normalizedSupplierId
       ? prisma.supplier.findUnique({
           where: { id: normalizedSupplierId },
-          select: { id: true, name: true, status: true },
+          select: { id: true, name: true, status: true, storeId: true },
         })
       : Promise.resolve(null),
     input.openingQty > 0 && normalizedOpeningWhId
       ? prisma.warehouse.findUnique({
           where: { id: normalizedOpeningWhId },
-          select: { id: true, code: true, isActive: true },
+          select: { id: true, code: true, isActive: true, storeId: true },
         })
       : Promise.resolve(null),
   ]);
@@ -96,6 +103,7 @@ export async function createProductOp(
   return runStockTransaction(async (tx) => {
     const product = await tx.product.create({
       data: {
+        ...(storeId ? { storeId } : {}),
         sku: input.sku,
         barcode: normalizedBarcode,
         name: input.name,
@@ -173,7 +181,7 @@ export interface UpdateProductInput {
 }
 
 export async function updateProductOp(
-  actor: { id: string },
+  actor: { id: string; storeId?: string | null },
   productId: string,
   input: UpdateProductInput,
 ) {
@@ -181,6 +189,7 @@ export async function updateProductOp(
     where: { id: productId },
     select: {
       id: true,
+      storeId: true,
       sku: true,
       barcode: true,
       name: true,
@@ -191,10 +200,16 @@ export async function updateProductOp(
   if (!existing) {
     throw new DomainConflictError("Product not found.");
   }
+  if (actor.storeId && existing.storeId !== actor.storeId) {
+    throw new DomainConflictError("Product not found in your store.");
+  }
 
   if (input.sku && input.sku !== existing.sku) {
-    const dupSku = await prisma.product.findUnique({
-      where: { sku: input.sku },
+    const dupSku = await prisma.product.findFirst({
+      where: {
+        sku: input.sku,
+        ...(existing.storeId ? { storeId: existing.storeId } : {}),
+      },
       select: { id: true },
     });
     if (dupSku) {
@@ -294,7 +309,7 @@ export async function updateProductOp(
 }
 
 export async function createSupplierOp(
-  actor: { id: string },
+  actor: { id: string; storeId?: string | null },
   input: {
     code: string;
     name: string;
@@ -305,8 +320,9 @@ export async function createSupplierOp(
     leadTimeDays: number;
   },
 ) {
-  const existing = await prisma.supplier.findUnique({
-    where: { code: input.code },
+  const storeId = actor.storeId ?? null;
+  const existing = await prisma.supplier.findFirst({
+    where: { code: input.code, ...(storeId ? { storeId } : {}) },
     select: { id: true },
   });
   if (existing) {
@@ -316,6 +332,7 @@ export async function createSupplierOp(
   return runStockTransaction(async (tx) => {
     const supplier = await tx.supplier.create({
       data: {
+        ...(storeId ? { storeId } : {}),
         code: input.code,
         name: input.name,
         contactPerson: input.contactPerson,
@@ -342,7 +359,7 @@ export async function createSupplierOp(
 }
 
 export async function updateSupplierOp(
-  actor: { id: string },
+  actor: { id: string; storeId?: string | null },
   supplierId: string,
   input: {
     name?: string;
@@ -356,10 +373,13 @@ export async function updateSupplierOp(
 ) {
   const existing = await prisma.supplier.findUnique({
     where: { id: supplierId },
-    select: { id: true, code: true, name: true, status: true },
+    select: { id: true, storeId: true, code: true, name: true, status: true },
   });
   if (!existing) {
     throw new DomainConflictError("Supplier not found.");
+  }
+  if (actor.storeId && existing.storeId !== actor.storeId) {
+    throw new DomainConflictError("Supplier not found in your store.");
   }
 
   return runStockTransaction(async (tx) => {

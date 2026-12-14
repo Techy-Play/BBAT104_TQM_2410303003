@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { assertRecordStore, requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getClientIp } from "@/lib/rate-limit";
 import { assertNotSelfApproval, PERMISSIONS } from "@/lib/rbac";
@@ -49,6 +49,7 @@ export async function PATCH(
       if (!order) {
         throw new ValidationError("Customer order not found.");
       }
+      assertRecordStore(actor, order.storeId, "customer order");
       if (parsed.decision === "MARK_PAID" || parsed.decision === "WAIVE_PAYMENT") {
         if (order.status !== "FULFILLED") {
           throw new DomainConflictError(

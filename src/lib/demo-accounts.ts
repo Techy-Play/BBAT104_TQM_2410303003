@@ -8,6 +8,7 @@ export interface DemoAccountSpec {
   role: Role;
   department: string;
   landingRoute: string;
+  storeCode?: string;
   supplierCode?: string;
   purpose: string;
   isPrimaryDemo: boolean;
@@ -20,6 +21,17 @@ export interface DemoAccountSpec {
  */
 export const DEMO_ACCOUNTS: readonly DemoAccountSpec[] = [
   {
+    username: "superadmin",
+    email: "superadmin@stockflow.demo",
+    password: "SuperAdminDemo@2026",
+    name: "Platform Super Admin",
+    role: "SUPER_ADMIN",
+    department: "Platform Governance",
+    landingRoute: "/platform",
+    purpose: "Create & suspend stores, provision Store Admins, view platform-wide metrics & audit logs",
+    isPrimaryDemo: true,
+  },
+  {
     username: "mega3ac",
     email: "mega3ac@stockflow.demo",
     password: "AdminDemo@2026",
@@ -27,7 +39,20 @@ export const DEMO_ACCOUNTS: readonly DemoAccountSpec[] = [
     role: "ADMIN",
     department: "Store Governance",
     landingRoute: "/",
-    purpose: "Complete store administration, users, custom roles, permissions & audit logs",
+    storeCode: "SF-MAIN",
+    purpose: "Complete store administration for SF-MAIN: users, roles, thresholds, PO approvals & audit logs",
+    isPrimaryDemo: true,
+  },
+  {
+    username: "tz_admin",
+    email: "admin@techzone.demo",
+    password: "TechZoneDemo@2026",
+    name: "Riya Mehta (TechZone Store Admin)",
+    role: "ADMIN",
+    department: "TechZone Electronics",
+    landingRoute: "/",
+    storeCode: "TZ-001",
+    purpose: "Isolated Store Admin for TZ-001 — TechZone Electronics (cannot see SF-MAIN data)",
     isPrimaryDemo: true,
   },
   {

@@ -1,4 +1,4 @@
-import type { Role } from "@prisma/client";
+import type { Role, StoreStatus } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
@@ -6,15 +6,17 @@ import { authConfig } from "@/lib/auth.config";
 import { prisma } from "@/lib/prisma";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
+  assertRecordStore,
   AuthError,
   ForbiddenError,
   hasPermission,
+  requireStoreScope,
   type Permission,
 } from "@/lib/rbac";
 import { loginSchema } from "@/lib/validations";
 import { resolveEffectiveAccess } from "@/server/rbac-service";
 
-export { AuthError, ForbiddenError };
+export { assertRecordStore, AuthError, ForbiddenError, requireStoreScope };
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   ...authConfig,
@@ -102,6 +104,11 @@ export interface AuthenticatedActor {
   department: string | null;
   role: Role;
   customRoleId: string | null;
+  storeId: string | null;
+  storeCode: string | null;
+  storeName: string | null;
+  storeStatus: StoreStatus | null;
+  isSuperAdmin: boolean;
   supplierId: string | null;
   roleLabel: string;
   roleCode: string;
@@ -135,6 +142,10 @@ export async function requireAuth(
       department: true,
       role: true,
       customRoleId: true,
+      storeId: true,
+      store: {
+        select: { id: true, code: true, name: true, status: true },
+      },
       supplierId: true,
       isActive: true,
       mustChangePassword: true,
@@ -158,6 +169,13 @@ export async function requireAuth(
 
   if (!effective.roleActive) {
     throw new AuthError("Your assigned role is currently deactivated.");
+  }
+
+  const isSuperAdmin = dbUser.role === "SUPER_ADMIN";
+  if (!isSuperAdmin && dbUser.store?.status === "SUSPENDED") {
+    throw new ForbiddenError(
+      `Store "${dbUser.store.name}" (${dbUser.store.code}) is currently suspended. Contact Platform Super Admin.`,
+    );
   }
 
   if (dbUser.mustChangePassword && !contextMeta?.allowPendingPasswordReset) {
@@ -206,6 +224,11 @@ export async function requireAuth(
     department: dbUser.department,
     role: dbUser.role,
     customRoleId: dbUser.customRoleId,
+    storeId: dbUser.storeId,
+    storeCode: dbUser.store?.code ?? null,
+    storeName: dbUser.store?.name ?? null,
+    storeStatus: dbUser.store?.status ?? null,
+    isSuperAdmin,
     supplierId: dbUser.supplierId,
     roleLabel: effective.roleLabel,
     roleCode: effective.roleCode,

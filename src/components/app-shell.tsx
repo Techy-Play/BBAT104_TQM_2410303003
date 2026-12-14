@@ -233,6 +233,12 @@ function AppSidebarInner({
       label: "Administration",
       items: [
         {
+          label: "Platform Governance",
+          href: "/platform",
+          icon: ShieldCheck,
+          visible: can(PERMISSIONS.PLATFORM_STORES_MANAGE, PERMISSIONS.PLATFORM_STATS_VIEW),
+        },
+        {
           label: can(PERMISSIONS.ADMIN_USERS_MANAGE, PERMISSIONS.ADMIN_ROLES_MANAGE)
             ? "Users, Roles & RBAC"
             : "Audit Logs & Compliance",

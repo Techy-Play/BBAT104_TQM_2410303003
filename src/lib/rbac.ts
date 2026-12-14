@@ -42,6 +42,9 @@ export const PERMISSIONS = {
   CUSTOMER_ORDER_MANAGE: "CUSTOMER_ORDER_MANAGE",
   SUPPLIER_PORTAL_VIEW: "SUPPLIER_PORTAL_VIEW",
   SUPPLIER_DISPATCH_CREATE: "SUPPLIER_DISPATCH_CREATE",
+  PLATFORM_STORES_MANAGE: "PLATFORM_STORES_MANAGE",
+  PLATFORM_STATS_VIEW: "PLATFORM_STATS_VIEW",
+  PLATFORM_AUDIT_VIEW: "PLATFORM_AUDIT_VIEW",
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -372,13 +375,49 @@ export const PERMISSION_CATALOG: PermissionModuleGroup[] = [
       },
     ],
   },
+  {
+    module: "Platform Governance (Super Admin)",
+    description: "Multi-store lifecycle, Store Admin provisioning, and platform-wide oversight",
+    items: [
+      {
+        key: PERMISSIONS.PLATFORM_STORES_MANAGE,
+        code: "platform.stores.manage",
+        label: "Manage Stores & Store Admins",
+        description: "Create stores, provision Store Admins, and suspend or reactivate stores",
+      },
+      {
+        key: PERMISSIONS.PLATFORM_STATS_VIEW,
+        code: "platform.stats.view",
+        label: "View Platform Statistics",
+        description: "Inspect cross-store summary metrics without routine store editing access",
+      },
+      {
+        key: PERMISSIONS.PLATFORM_AUDIT_VIEW,
+        code: "platform.audit.view",
+        label: "View Platform Audit Trail",
+        description: "Inspect platform-level governance and security audit events",
+      },
+    ],
+  },
 ];
 
 export const ALL_PERMISSION_VALUES: Permission[] = Object.values(PERMISSIONS);
+export const STORE_ADMIN_PERMISSION_VALUES: Permission[] = ALL_PERMISSION_VALUES.filter(
+  (p) => !p.startsWith("PLATFORM_"),
+);
 export const VALID_PERMISSION_SET = new Set<string>(ALL_PERMISSION_VALUES);
 
 export const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
-  ADMIN: new Set<Permission>(ALL_PERMISSION_VALUES),
+  SUPER_ADMIN: new Set<Permission>([
+    PERMISSIONS.DASHBOARD_VIEW,
+    PERMISSIONS.PLATFORM_STORES_MANAGE,
+    PERMISSIONS.PLATFORM_STATS_VIEW,
+    PERMISSIONS.PLATFORM_AUDIT_VIEW,
+    PERMISSIONS.ADMIN_AUDIT_VIEW,
+    PERMISSIONS.TQM_VIEW,
+    PERMISSIONS.REPORTS_VIEW,
+  ]),
+  ADMIN: new Set<Permission>(STORE_ADMIN_PERMISSION_VALUES),
   INVENTORY_MANAGER: new Set<Permission>([
     PERMISSIONS.DASHBOARD_VIEW,
     PERMISSIONS.PRODUCT_VIEW,
@@ -476,6 +515,12 @@ export interface RoleMetaInfo {
 }
 
 export const ROLE_META: Record<Role, RoleMetaInfo> = {
+  SUPER_ADMIN: {
+    label: "Super Admin",
+    badgeClass: "bg-sky-600 text-white dark:bg-sky-500 dark:text-zinc-950",
+    summary: "Platform-wide store lifecycle, Store Admin provisioning, platform stats & quality summaries",
+    defaultRoute: "/platform",
+  },
   ADMIN: {
     label: "Store Administrator",
     badgeClass: "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900",
@@ -578,5 +623,40 @@ export class SelfApprovalError extends Error {
 export function assertNotSelfApproval(requesterId: string, actorId: string): void {
   if (requesterId === actorId) {
     throw new SelfApprovalError();
+  }
+}
+
+export interface StoreScopedActor {
+  storeId: string | null;
+  storeStatus?: "ACTIVE" | "SUSPENDED" | null;
+  isSuperAdmin?: boolean;
+}
+
+/**
+ * Ensures a store-scoped actor has an assigned active storeId.
+ * Never trusts client-provided store IDs.
+ */
+export function requireStoreScope(actor: StoreScopedActor): string {
+  if (!actor.storeId) {
+    throw new ForbiddenError("Store assignment is required for this operation.");
+  }
+  if (actor.storeStatus === "SUSPENDED") {
+    throw new ForbiddenError("Your assigned store is currently suspended.");
+  }
+  return actor.storeId;
+}
+
+/**
+ * Verifies a fetched database record belongs to the actor's assigned store.
+ */
+export function assertRecordStore(
+  actor: StoreScopedActor,
+  recordStoreId: string | null | undefined,
+  entityLabel = "record",
+): void {
+  if (actor.isSuperAdmin) return;
+  const actorStoreId = requireStoreScope(actor);
+  if (!recordStoreId || recordStoreId !== actorStoreId) {
+    throw new ForbiddenError(`Cross-store access denied for this ${entityLabel}.`);
   }
 }

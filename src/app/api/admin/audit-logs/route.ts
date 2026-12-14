@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, requireStoreScope } from "@/lib/auth";
 import { buildCsvBuffer, buildPdfBuffer, type CellValue } from "@/lib/export-utils";
 import { formatUtcDateTime } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
@@ -78,6 +78,9 @@ export async function GET(request: Request) {
     }
 
     const where = buildAuditWhere(searchParams);
+    if (!actor.isSuperAdmin) {
+      where.storeId = requireStoreScope(actor);
+    }
 
     if (format === "csv" || format === "pdf") {
       const exportRows = await prisma.auditLog.findMany({

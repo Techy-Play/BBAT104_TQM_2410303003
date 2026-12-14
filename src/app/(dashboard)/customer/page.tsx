@@ -2,7 +2,7 @@ import { ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CustomerPortal } from "@/components/customer-portal";
-import { AuthError, ForbiddenError, requireAuth } from "@/lib/auth";
+import { AuthError, ForbiddenError, requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 
@@ -33,15 +33,37 @@ export default async function CustomerPortalPage() {
   }
 
   const canManageOrders = actor.permissions.includes(PERMISSIONS.CUSTOMER_ORDER_MANAGE);
+  const managerStoreId = canManageOrders && !actor.isSuperAdmin ? requireStoreScope(actor) : null;
 
   const [settings, warehouses, products, orders] = await Promise.all([
     prisma.systemSetting.findUnique({ where: { id: "GLOBAL" } }),
-    prisma.warehouse.findMany({ where: { isActive: true }, orderBy: { code: "asc" } }),
+    prisma.warehouse.findMany({
+      where: {
+        isActive: true,
+        ...(managerStoreId
+          ? { storeId: managerStoreId }
+          : { store: { status: "ACTIVE" } }),
+      },
+      orderBy: { code: "asc" },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        storeId: true,
+        store: { select: { id: true, code: true, name: true } },
+      },
+    }),
     prisma.product.findMany({
-      where: { status: "ACTIVE" },
+      where: {
+        status: "ACTIVE",
+        ...(managerStoreId
+          ? { storeId: managerStoreId }
+          : { store: { status: "ACTIVE" } }),
+      },
       orderBy: { name: "asc" },
       select: {
         id: true,
+        storeId: true,
         sku: true,
         name: true,
         unit: true,
@@ -50,7 +72,11 @@ export default async function CustomerPortalPage() {
       },
     }),
     prisma.customerOrder.findMany({
-      where: canManageOrders ? undefined : { customerId: actor.id },
+      where: canManageOrders
+        ? managerStoreId
+          ? { storeId: managerStoreId }
+          : undefined
+        : { customerId: actor.id },
       orderBy: { createdAt: "desc" },
       take: 50,
       include: {
@@ -69,7 +95,13 @@ export default async function CustomerPortalPage() {
     <CustomerPortal
       currentUserId={actor.id}
       currencySymbol={settings?.currencySymbol ?? "₹"}
-      warehouses={warehouses.map((w) => ({ id: w.id, code: w.code, name: w.name }))}
+      warehouses={warehouses.map((w) => ({
+        id: w.id,
+        code: w.code,
+        name: w.name,
+        storeId: w.storeId,
+        store: w.store,
+      }))}
       catalog={products.map((p) => {
         const stockByWarehouse: Record<string, number> = {};
         for (const sb of p.stockBalances) {
@@ -77,6 +109,7 @@ export default async function CustomerPortalPage() {
         }
         return {
           id: p.id,
+          storeId: p.storeId,
           sku: p.sku,
           name: p.name,
           unit: p.unit,

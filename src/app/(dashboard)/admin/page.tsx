@@ -2,7 +2,7 @@ import { ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AdminConsole } from "@/components/admin-console";
-import { AuthError, ForbiddenError, requireAuth } from "@/lib/auth";
+import { AuthError, ForbiddenError, requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 import { ensureSystemRolesSynced } from "@/server/rbac-service";
@@ -57,9 +57,12 @@ export default async function AdminPage() {
     await ensureSystemRolesSynced();
   }
 
+  const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
+
   const [users, roles, suppliers, settings, logs, totalAuditLogs] = await Promise.all([
     canManageUsers
       ? prisma.user.findMany({
+          where: storeId ? { storeId, role: { not: "SUPER_ADMIN" } } : undefined,
           orderBy: [{ role: "asc" }, { createdAt: "asc" }],
           select: {
             id: true,
@@ -100,7 +103,7 @@ export default async function AdminPage() {
       : Promise.resolve([]),
     canManageUsers
       ? prisma.supplier.findMany({
-          where: { status: "ACTIVE" },
+          where: { status: "ACTIVE", ...(storeId ? { storeId } : {}) },
           orderBy: { name: "asc" },
           select: { id: true, name: true, code: true },
         })
@@ -122,6 +125,7 @@ export default async function AdminPage() {
       : Promise.resolve(null),
     canViewAudit
       ? prisma.auditLog.findMany({
+          where: storeId ? { storeId } : undefined,
           orderBy: { createdAt: "desc" },
           take: 25,
           select: {

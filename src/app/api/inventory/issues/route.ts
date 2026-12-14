@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 import { createMaterialIssueSchema, handleApiError } from "@/lib/validations";
@@ -7,9 +7,11 @@ import { createMaterialIssueOp } from "@/server/inventory-ops";
 
 export async function GET() {
   try {
-    await requireAuth(PERMISSIONS.PRODUCT_VIEW, { resource: "GET /api/inventory/issues" });
+    const actor = await requireAuth(PERMISSIONS.PRODUCT_VIEW, { resource: "GET /api/inventory/issues" });
+    const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
 
     const issues = await prisma.materialIssue.findMany({
+      where: storeId ? { storeId } : undefined,
       orderBy: { issuedAt: "desc" },
       take: 40,
       include: {

@@ -201,14 +201,22 @@ export async function applyStockMovements(
     return whCmp !== 0 ? whCmp : a.productId.localeCompare(b.productId);
   });
 
+  const uniqueWhIds = Array.from(new Set(sortedPairs.map((p) => p.warehouseId)));
+  const whRows = await tx.warehouse.findMany({
+    where: { id: { in: uniqueWhIds } },
+    select: { id: true, storeId: true },
+  });
+  const whStoreMap = new Map(whRows.map((w) => [w.id, w.storeId]));
+
   // 2. Ensure missing rows exist safely under concurrency, then acquire FOR UPDATE locks
   const balanceMap = new Map<string, { id: string; quantityOnHand: number }>();
 
   for (const pair of sortedPairs) {
     const newId = randomUUID();
+    const pairStoreId = whStoreMap.get(pair.warehouseId) ?? null;
     await tx.$executeRaw`
-      INSERT INTO "StockBalance" ("id", "productId", "warehouseId", "quantityOnHand", "updatedAt")
-      VALUES (${newId}, ${pair.productId}, ${pair.warehouseId}, 0, NOW())
+      INSERT INTO "StockBalance" ("id", "storeId", "productId", "warehouseId", "quantityOnHand", "updatedAt")
+      VALUES (${newId}, ${pairStoreId}, ${pair.productId}, ${pair.warehouseId}, 0, NOW())
       ON CONFLICT ("productId", "warehouseId") DO NOTHING
     `;
 
@@ -266,8 +274,10 @@ export async function applyStockMovements(
     }
 
     const movementNumber = generateDocumentNumber("MOV");
+    const movementStoreId = whStoreMap.get(entry.warehouseId) ?? null;
     const movement = await tx.stockMovement.create({
       data: {
+        storeId: movementStoreId,
         movementNumber,
         productId: entry.productId,
         warehouseId: entry.warehouseId,

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { assertRecordStore, requireAuth } from "@/lib/auth";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { PERMISSIONS } from "@/lib/rbac";
 import {
@@ -65,6 +65,7 @@ export async function POST(request: Request) {
       if (!sale) {
         throw new ValidationError("Original POS sale invoice not found.");
       }
+      assertRecordStore(actor, sale.storeId, "POS sale");
 
       const saleItemMap = new Map(sale.items.map((it) => [it.id, it]));
       const taxMultiplier = 1 + Number(sale.taxRate) / 100;
@@ -130,6 +131,7 @@ export async function POST(request: Request) {
 
       const createdReturn = await tx.posReturn.create({
         data: {
+          storeId: sale.storeId,
           returnNumber,
           posSaleId: sale.id,
           warehouseId: sale.warehouseId,
@@ -169,6 +171,7 @@ export async function POST(request: Request) {
 
       await tx.auditLog.create({
         data: {
+          storeId: sale.storeId,
           entityType: "PosReturn",
           entityId: createdReturn.id,
           action: "POS_RETURN_COMPLETED",

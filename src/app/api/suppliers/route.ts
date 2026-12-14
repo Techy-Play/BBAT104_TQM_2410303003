@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 import { createSupplierSchema, handleApiError } from "@/lib/validations";
@@ -8,13 +8,15 @@ import { createSupplierOp } from "@/server/catalog";
 
 export async function GET(request: Request) {
   try {
-    await requireAuth(PERMISSIONS.SUPPLIER_VIEW, { resource: "GET /api/suppliers" });
+    const actor = await requireAuth(PERMISSIONS.SUPPLIER_VIEW, { resource: "GET /api/suppliers" });
+    const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
 
     const { searchParams } = new URL(request.url);
     const q = searchParams.get("q")?.trim() ?? "";
     const status = searchParams.get("status")?.trim() ?? "ALL";
 
     const where: Prisma.SupplierWhereInput = {
+      ...(storeId ? { storeId } : {}),
       ...(q
         ? {
             OR: [

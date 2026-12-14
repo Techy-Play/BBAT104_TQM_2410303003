@@ -68,7 +68,7 @@ async function updateProductGlobalWac(
 }
 
 export async function createPurchaseRequestOp(
-  actor: { id: string; role: Role },
+  actor: { id: string; role: Role; storeId?: string | null },
   input: {
     warehouseId: string;
     idempotencyKey: string;
@@ -90,10 +90,13 @@ export async function createPurchaseRequestOp(
 
   const warehouse = await prisma.warehouse.findUnique({
     where: { id: input.warehouseId },
-    select: { id: true, isActive: true },
+    select: { id: true, isActive: true, storeId: true },
   });
   if (!warehouse || !warehouse.isActive) {
     throw new InactiveEntityError("Target warehouse is inactive or does not exist.");
+  }
+  if (actor.storeId && warehouse.storeId !== actor.storeId) {
+    throw new DomainConflictError("Cross-store warehouse access denied.");
   }
 
   const productIds = Array.from(new Set(input.items.map((i) => i.productId)));
@@ -124,6 +127,7 @@ export async function createPurchaseRequestOp(
       const prNumber = generateDocumentNumber("PR");
       const pr = await tx.purchaseRequest.create({
         data: {
+          storeId: warehouse.storeId,
           prNumber,
           warehouseId: input.warehouseId,
           idempotencyKey: input.idempotencyKey,
@@ -158,6 +162,7 @@ export async function createPurchaseRequestOp(
     });
 
     await notifyRoles(["PURCHASE_MANAGER", "ADMIN"], {
+      storeId: warehouse.storeId,
       category: "PROCUREMENT",
       title: "New Purchase Request",
       message: `${created.prNumber} submitted for approval (${input.items.length} item${input.items.length === 1 ? "" : "s"}).`,
@@ -294,7 +299,7 @@ export async function createPurchaseOrderOp(
     }),
     prisma.warehouse.findUnique({
       where: { id: input.warehouseId },
-      select: { id: true, code: true, isActive: true },
+      select: { id: true, code: true, isActive: true, storeId: true },
     }),
   ]);
 
@@ -354,6 +359,7 @@ export async function createPurchaseOrderOp(
 
       const po = await tx.purchaseOrder.create({
         data: {
+          storeId: warehouse.storeId,
           poNumber,
           prId: normalizedPrId,
           supplierId: input.supplierId,
@@ -392,6 +398,7 @@ export async function createPurchaseOrderOp(
     });
 
     await notifyRoles(["ADMIN"], {
+      storeId: warehouse.storeId,
       category: "PROCUREMENT",
       title: "PO Pending Approval",
       message: `${created.poNumber} for ${supplier.name} requires Admin approval.`,

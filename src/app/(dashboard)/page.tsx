@@ -19,7 +19,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { DashboardAnalytics } from "@/components/dashboard-analytics";
 import { DashboardQuickSearchCard } from "@/components/dashboard-quick-search-card";
-import { AuthError, requireAuth } from "@/lib/auth";
+import { AuthError, requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS, ROLE_META } from "@/lib/rbac";
 import { getDashboardAnalytics } from "@/server/analytics";
@@ -45,7 +45,11 @@ export default async function WorkspaceOverviewPage() {
     if (can(PERMISSIONS.POS_ACCESS)) redirect("/pos");
     if (actor.defaultRoute && actor.defaultRoute !== "/") redirect(actor.defaultRoute);
   }
+  if (actor.isSuperAdmin) {
+    redirect("/platform");
+  }
 
+  const storeId = requireStoreScope(actor);
   const canSeeInventory = can(
     PERMISSIONS.INVENTORY_VIEW,
     PERMISSIONS.PRODUCT_VIEW,
@@ -56,15 +60,17 @@ export default async function WorkspaceOverviewPage() {
 
   const [productCount, pendingPoCount, dispatTransferItems, settings, productRows, analytics] =
     await Promise.all([
-      canSeeInventory ? prisma.product.count({ where: { status: "ACTIVE" } }) : Promise.resolve(0),
+      canSeeInventory
+        ? prisma.product.count({ where: { storeId, status: "ACTIVE" } })
+        : Promise.resolve(0),
       canSeeProcurement
         ? prisma.purchaseOrder.count({
-            where: { status: { in: ["PENDING_APPROVAL", "APPROVED", "PARTIALLY_RECEIVED"] } },
+            where: { storeId, status: { in: ["PENDING_APPROVAL", "APPROVED", "PARTIALLY_RECEIVED"] } },
           })
         : Promise.resolve(0),
       canSeeInventory
         ? prisma.stockTransferItem.findMany({
-            where: { transfer: { status: "DISPATCHED" } },
+            where: { transfer: { storeId, status: "DISPATCHED" } },
             select: {
               dispatchedQty: true,
               receivedQty: true,
@@ -76,7 +82,7 @@ export default async function WorkspaceOverviewPage() {
       prisma.systemSetting.findUnique({ where: { id: "GLOBAL" } }),
       canSeeInventory
         ? prisma.product.findMany({
-            where: { status: "ACTIVE" },
+            where: { storeId, status: "ACTIVE" },
             select: {
               minStockLevel: true,
               weightedAvgCost: true,

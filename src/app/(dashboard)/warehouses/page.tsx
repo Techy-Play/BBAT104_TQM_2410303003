@@ -5,7 +5,7 @@ import {
   type TransferRow,
   type WarehouseCard,
 } from "@/components/warehouses-workspace";
-import { AuthError, ForbiddenError, requireAuth } from "@/lib/auth";
+import { AuthError, ForbiddenError, requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 
@@ -29,10 +29,13 @@ export default async function WarehousesPage() {
     throw error;
   }
 
+  const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
+  const storeFilter = storeId ? { storeId } : {};
+
   const [settings, rawWarehouses, activeProducts, rawTransfers] = await Promise.all([
     prisma.systemSetting.findUnique({ where: { id: "GLOBAL" } }),
     prisma.warehouse.findMany({
-      where: { isActive: true },
+      where: { ...storeFilter, isActive: true },
       orderBy: { code: "asc" },
       include: {
         locations: { orderBy: { code: "asc" }, select: { id: true, code: true, zone: true } },
@@ -46,11 +49,12 @@ export default async function WarehousesPage() {
       },
     }),
     prisma.product.findMany({
-      where: { status: "ACTIVE" },
+      where: { ...storeFilter, status: "ACTIVE" },
       orderBy: { sku: "asc" },
       select: { id: true, sku: true, name: true, unit: true },
     }),
     prisma.stockTransfer.findMany({
+      where: storeFilter,
       orderBy: { requestedAt: "desc" },
       take: 40,
       include: {

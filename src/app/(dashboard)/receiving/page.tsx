@@ -5,7 +5,7 @@ import {
   type GrnRow,
   type ReceivablePoRow,
 } from "@/components/receiving-workspace";
-import { AuthError, ForbiddenError, requireAuth } from "@/lib/auth";
+import { AuthError, ForbiddenError, requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 
@@ -24,9 +24,12 @@ export default async function ReceivingPage() {
     throw error;
   }
 
+  const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
+  const storeFilter = storeId ? { storeId } : {};
+
   const [openPos, grns] = await Promise.all([
     prisma.purchaseOrder.findMany({
-      where: { status: { in: ["APPROVED", "PARTIALLY_RECEIVED"] } },
+      where: { ...storeFilter, status: { in: ["APPROVED", "PARTIALLY_RECEIVED"] } },
       orderBy: { createdAt: "desc" },
       include: {
         supplier: { select: { code: true, name: true } },
@@ -50,6 +53,7 @@ export default async function ReceivingPage() {
       },
     }),
     prisma.goodsReceipt.findMany({
+      where: storeFilter,
       orderBy: { receivedAt: "desc" },
       take: 40,
       include: {

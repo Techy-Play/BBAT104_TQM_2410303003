@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { ForbiddenCard } from "@/components/forbidden-card";
 import { SuppliersWorkspace, type SupplierRow } from "@/components/suppliers-workspace";
-import { AuthError, ForbiddenError, requireAuth } from "@/lib/auth";
+import { AuthError, ForbiddenError, requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 
@@ -17,9 +17,12 @@ export default async function SuppliersPage() {
     throw error;
   }
 
+  const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
+
   const [settings, rawSuppliers] = await Promise.all([
     prisma.systemSetting.findUnique({ where: { id: "GLOBAL" } }),
     prisma.supplier.findMany({
+      where: storeId ? { storeId } : undefined,
       orderBy: [{ status: "asc" }, { name: "asc" }],
       include: {
         _count: { select: { preferredProducts: true, purchaseOrders: true } },

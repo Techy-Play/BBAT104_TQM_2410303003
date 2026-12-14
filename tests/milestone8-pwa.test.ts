@@ -199,7 +199,9 @@ describe("Milestone 8 — StockFlow PWA Branding, Manifest, Service Worker & Ins
       }),
     ).toBe(false);
     expect(DEMO_ACCOUNTS.map((a) => a.username)).toEqual([
+      "superadmin",
       "mega3ac",
+      "tz_admin",
       "manager1",
       "cashier1",
       "auditor1",

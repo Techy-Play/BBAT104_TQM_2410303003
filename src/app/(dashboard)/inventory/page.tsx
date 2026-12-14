@@ -7,7 +7,7 @@ import {
   type LedgerRow,
   type ReturnRow,
 } from "@/components/inventory-workspace";
-import { AuthError, ForbiddenError, requireAuth } from "@/lib/auth";
+import { AuthError, ForbiddenError, requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 
@@ -31,15 +31,19 @@ export default async function InventoryPage() {
     throw error;
   }
 
+  const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
+  const storeFilter = storeId ? { storeId } : {};
+
   const [settings, warehouses, products, issues, returnsList, adjustments, movements] =
     await Promise.all([
       prisma.systemSetting.findUnique({ where: { id: "GLOBAL" } }),
       prisma.warehouse.findMany({
-        where: { isActive: true },
+        where: { ...storeFilter, isActive: true },
         orderBy: { code: "asc" },
         select: { id: true, code: true, name: true },
       }),
       prisma.product.findMany({
+        where: storeFilter,
         orderBy: { sku: "asc" },
         select: {
           id: true,
@@ -54,6 +58,7 @@ export default async function InventoryPage() {
         },
       }),
       prisma.materialIssue.findMany({
+        where: storeFilter,
         orderBy: { issuedAt: "desc" },
         take: 40,
         include: {
@@ -68,6 +73,7 @@ export default async function InventoryPage() {
         },
       }),
       prisma.materialReturn.findMany({
+        where: storeFilter,
         orderBy: { returnedAt: "desc" },
         take: 40,
         include: {
@@ -82,6 +88,7 @@ export default async function InventoryPage() {
         },
       }),
       prisma.stockAdjustment.findMany({
+        where: storeFilter,
         orderBy: { createdAt: "desc" },
         take: 40,
         include: {
@@ -92,6 +99,7 @@ export default async function InventoryPage() {
         },
       }),
       prisma.stockMovement.findMany({
+        where: storeFilter,
         orderBy: { createdAt: "desc" },
         take: 30,
         select: {

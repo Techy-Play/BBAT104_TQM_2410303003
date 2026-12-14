@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { ForbiddenCard } from "@/components/forbidden-card";
 import { ProductsWorkspace, type ProductRow } from "@/components/products-workspace";
-import { AuthError, ForbiddenError, requireAuth } from "@/lib/auth";
+import { AuthError, ForbiddenError, requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 import { searchProductsOptimized } from "@/server/search";
@@ -22,6 +22,8 @@ export default async function ProductsPage({
     throw error;
   }
 
+  const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
+  const storeFilter = storeId ? { storeId } : {};
   const sp = await searchParams;
   const initialQ = sp.q?.trim() ?? "";
 
@@ -29,19 +31,22 @@ export default async function ProductsPage({
     await Promise.all([
       prisma.systemSetting.findUnique({ where: { id: "GLOBAL" } }),
       prisma.category.findMany({
+        where: storeFilter,
         orderBy: { name: "asc" },
         select: { id: true, code: true, name: true },
       }),
       prisma.supplier.findMany({
+        where: storeFilter,
         orderBy: { name: "asc" },
         select: { id: true, code: true, name: true, status: true },
       }),
       prisma.warehouse.findMany({
-        where: { isActive: true },
+        where: { ...storeFilter, isActive: true },
         orderBy: { code: "asc" },
         select: { id: true, code: true, name: true },
       }),
       searchProductsOptimized({
+        storeId,
         q: initialQ,
         sortBy: "createdAt",
         sortOrder: "desc",

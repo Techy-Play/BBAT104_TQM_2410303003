@@ -5,7 +5,7 @@ import {
   type PoRow,
   type PrRow,
 } from "@/components/purchases-workspace";
-import { AuthError, ForbiddenError, requireAuth } from "@/lib/auth";
+import { AuthError, ForbiddenError, requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 
@@ -30,21 +30,24 @@ export default async function PurchasesPage() {
     throw error;
   }
 
+  const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
+  const storeFilter = storeId ? { storeId } : {};
+
   const [settings, warehouses, activeSuppliers, activeProducts, prs, pos] =
     await Promise.all([
       prisma.systemSetting.findUnique({ where: { id: "GLOBAL" } }),
       prisma.warehouse.findMany({
-        where: { isActive: true },
+        where: { ...storeFilter, isActive: true },
         orderBy: { code: "asc" },
         select: { id: true, code: true, name: true },
       }),
       prisma.supplier.findMany({
-        where: { status: "ACTIVE" },
+        where: { ...storeFilter, status: "ACTIVE" },
         orderBy: { name: "asc" },
         select: { id: true, code: true, name: true },
       }),
       prisma.product.findMany({
-        where: { status: "ACTIVE" },
+        where: { ...storeFilter, status: "ACTIVE" },
         orderBy: { sku: "asc" },
         select: {
           id: true,
@@ -56,6 +59,7 @@ export default async function PurchasesPage() {
         },
       }),
       prisma.purchaseRequest.findMany({
+        where: storeFilter,
         orderBy: { createdAt: "desc" },
         take: 40,
         include: {
@@ -71,6 +75,7 @@ export default async function PurchasesPage() {
         },
       }),
       prisma.purchaseOrder.findMany({
+        where: storeFilter,
         orderBy: { createdAt: "desc" },
         take: 40,
         include: {

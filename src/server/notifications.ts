@@ -2,6 +2,7 @@ import type { Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
 const ROLE_LABEL_MAP: Record<Role, string> = {
+  SUPER_ADMIN: "Super Admin",
   ADMIN: "Admin",
   INVENTORY_MANAGER: "Inventory Manager",
   PURCHASE_MANAGER: "Purchase Manager",
@@ -20,12 +21,13 @@ export interface NotificationPayload {
   href?: string | null;
   entityType?: string | null;
   entityId?: string | null;
+  storeId?: string | null;
   eventKey: string;
   roleContext?: string;
 }
 
 export async function emitNotificationsToUsers(
-  users: Array<{ id: string; role: Role }>,
+  users: Array<{ id: string; role: Role; storeId?: string | null }>,
   payload: NotificationPayload,
 ): Promise<number> {
   if (users.length === 0) return 0;
@@ -36,6 +38,7 @@ export async function emitNotificationsToUsers(
     const result = await prisma.notification.createMany({
       data: uniqueUsers.map((u) => ({
         userId: u.id,
+        storeId: payload.storeId ?? u.storeId ?? null,
         roleContext: payload.roleContext ?? ROLE_LABEL_MAP[u.role] ?? "User",
         category: payload.category,
         title: payload.title,
@@ -64,9 +67,10 @@ export async function notifyRoles(
       where: {
         role: { in: roles },
         isActive: true,
+        ...(payload.storeId ? { storeId: payload.storeId } : {}),
         ...(payload.excludeUserId ? { id: { not: payload.excludeUserId } } : {}),
       },
-      select: { id: true, role: true },
+      select: { id: true, role: true, storeId: true },
     });
     return emitNotificationsToUsers(recipients, payload);
   } catch (err) {
@@ -129,6 +133,7 @@ export async function checkAndNotifyLowStock(productIds: string[]): Promise<void
       },
       select: {
         id: true,
+        storeId: true,
         sku: true,
         name: true,
         minStockLevel: true,
@@ -145,6 +150,7 @@ export async function checkAndNotifyLowStock(productIds: string[]): Promise<void
       const totalOnHand = p.stockBalances.reduce((sum, b) => sum + b.quantityOnHand, 0);
       if (totalOnHand <= 0) {
         await notifyRoles(["ADMIN", "INVENTORY_MANAGER"], {
+          storeId: p.storeId,
           category: "STOCK_ALERT",
           title: "Critical Stock Alert",
           message: `${p.name} (${p.sku}) is out of stock (0 units remaining).`,
@@ -155,6 +161,7 @@ export async function checkAndNotifyLowStock(productIds: string[]): Promise<void
         });
       } else if (p.minStockLevel > 0 && totalOnHand <= p.minStockLevel) {
         await notifyRoles(["INVENTORY_MANAGER"], {
+          storeId: p.storeId,
           category: "STOCK_ALERT",
           title: "Low Stock Alert",
           message: `${p.name} (${p.sku}) reached reorder level (${totalOnHand} / ${p.minStockLevel}).`,

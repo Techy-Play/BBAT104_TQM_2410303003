@@ -21,7 +21,7 @@ function isUniqueConstraintError(err: unknown, field: string): boolean {
 }
 
 export async function createStockTransferOp(
-  actor: { id: string; role: Role },
+  actor: { id: string; role: Role; storeId?: string | null },
   input: {
     sourceWarehouseId: string;
     destinationWarehouseId: string;
@@ -49,11 +49,11 @@ export async function createStockTransferOp(
   const [sourceWh, destWh] = await Promise.all([
     prisma.warehouse.findUnique({
       where: { id: input.sourceWarehouseId },
-      select: { id: true, code: true, isActive: true },
+      select: { id: true, code: true, isActive: true, storeId: true },
     }),
     prisma.warehouse.findUnique({
       where: { id: input.destinationWarehouseId },
-      select: { id: true, code: true, isActive: true },
+      select: { id: true, code: true, isActive: true, storeId: true },
     }),
   ]);
 
@@ -62,6 +62,12 @@ export async function createStockTransferOp(
   }
   if (!destWh || !destWh.isActive) {
     throw new InactiveEntityError("Destination warehouse is inactive or does not exist.");
+  }
+  if (sourceWh.storeId !== destWh.storeId) {
+    throw new DomainConflictError("Intra-store transfers must use warehouses from the same store.");
+  }
+  if (actor.storeId && sourceWh.storeId !== actor.storeId) {
+    throw new DomainConflictError("Cross-store warehouse access denied.");
   }
 
   const productIds = Array.from(new Set(input.items.map((i) => i.productId)));
@@ -90,6 +96,7 @@ export async function createStockTransferOp(
       const transferNumber = generateDocumentNumber("TRF");
       const transfer = await tx.stockTransfer.create({
         data: {
+          storeId: sourceWh.storeId,
           transferNumber,
           sourceWarehouseId: input.sourceWarehouseId,
           destinationWarehouseId: input.destinationWarehouseId,
@@ -109,6 +116,7 @@ export async function createStockTransferOp(
 
       await tx.auditLog.create({
         data: {
+          storeId: sourceWh.storeId,
           entityType: "StockTransfer",
           entityId: transfer.id,
           action: "TRANSFER_REQUESTED",
@@ -121,6 +129,7 @@ export async function createStockTransferOp(
     });
 
     await notifyRoles(["INVENTORY_MANAGER", "ADMIN"], {
+      storeId: sourceWh.storeId,
       category: "TRANSFER",
       title: "Stock Transfer Requested",
       message: `${created.transferNumber} (${sourceWh.code} -> ${destWh.code}, ${input.items.length} item${input.items.length === 1 ? "" : "s"}) awaits approval.`,

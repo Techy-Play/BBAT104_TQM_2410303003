@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/rbac";
 import { handleApiError } from "@/lib/validations";
@@ -10,11 +10,13 @@ export async function POST() {
     const actor = await requireAuth(PERMISSIONS.RECONCILE_RUN, {
       resource: "POST /api/inventory/reconcile",
     });
+    const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
 
-    const summary = await runStockReconciliation();
+    const summary = await runStockReconciliation(storeId);
 
     await prisma.auditLog.create({
       data: {
+        storeId,
         entityType: "StockReconciliation",
         entityId: "GLOBAL",
         action: summary.isReconciled ? "RECONCILE_PASSED" : "RECONCILE_VARIANCE",

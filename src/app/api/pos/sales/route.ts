@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { assertRecordStore, requireAuth, requireStoreScope } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { checkDistributedRateLimit, getClientIp } from "@/lib/rate-limit";
 import { PERMISSIONS } from "@/lib/rbac";
@@ -24,13 +24,17 @@ export async function GET() {
     const actor = await requireAuth([PERMISSIONS.POS_ACCESS, PERMISSIONS.POS_HISTORY_VIEW], {
       resource: "GET /api/pos/sales",
     });
+    const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
 
     const canViewAll =
       actor.permissions.includes(PERMISSIONS.ADMIN_AUDIT_VIEW) ||
       actor.permissions.includes(PERMISSIONS.REPORTS_VIEW);
 
     const sales = await prisma.posSale.findMany({
-      where: canViewAll ? undefined : { cashierId: actor.id },
+      where: {
+        ...(storeId ? { storeId } : {}),
+        ...(canViewAll ? {} : { cashierId: actor.id }),
+      },
       orderBy: { createdAt: "desc" },
       take: 40,
       include: {
@@ -91,11 +95,12 @@ export async function POST(request: Request) {
 
       const warehouse = await tx.warehouse.findUnique({
         where: { id: parsed.warehouseId },
-        select: { id: true, code: true, isActive: true },
+        select: { id: true, code: true, isActive: true, storeId: true },
       });
       if (!warehouse || !warehouse.isActive) {
         throw new InactiveEntityError("Selected billing warehouse is inactive or does not exist.");
       }
+      assertRecordStore(actor, warehouse.storeId, "billing warehouse");
 
       const uniqueProductIds = Array.from(new Set(parsed.items.map((i) => i.productId)));
       if (uniqueProductIds.length !== parsed.items.length) {
@@ -103,7 +108,7 @@ export async function POST(request: Request) {
       }
 
       const products = await tx.product.findMany({
-        where: { id: { in: uniqueProductIds } },
+        where: { id: { in: uniqueProductIds }, storeId: warehouse.storeId },
         select: {
           id: true,
           sku: true,
@@ -153,6 +158,7 @@ export async function POST(request: Request) {
 
       const createdSale = await tx.posSale.create({
         data: {
+          storeId: warehouse.storeId,
           saleNumber,
           invoiceNumber,
           warehouseId: parsed.warehouseId,
@@ -215,6 +221,7 @@ export async function POST(request: Request) {
 
       await tx.auditLog.create({
         data: {
+          storeId: warehouse.storeId,
           entityType: "PosSale",
           entityId: createdSale.id,
           action: "POS_SALE_COMPLETED",

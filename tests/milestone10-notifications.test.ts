@@ -109,6 +109,7 @@ describe("Notification Bell Service", () => {
     mockPrisma.product.findMany.mockResolvedValue([
       {
         id: "prod-0",
+        storeId: "store-sf-main",
         sku: "SKU-000",
         name: "Zero Unit Item",
         minStockLevel: 10,
@@ -116,6 +117,7 @@ describe("Notification Bell Service", () => {
       },
       {
         id: "prod-low",
+        storeId: "store-tz-001",
         sku: "SKU-LOW",
         name: "Wireless Mouse",
         minStockLevel: 15,
@@ -124,21 +126,23 @@ describe("Notification Bell Service", () => {
     ]);
     mockPrisma.user.findMany
       .mockResolvedValueOnce([
-        { id: "admin-1", role: "ADMIN" },
-        { id: "inv-1", role: "INVENTORY_MANAGER" },
+        { id: "admin-1", role: "ADMIN", storeId: "store-sf-main" },
+        { id: "inv-1", role: "INVENTORY_MANAGER", storeId: "store-sf-main" },
       ])
-      .mockResolvedValueOnce([{ id: "inv-1", role: "INVENTORY_MANAGER" }]);
+      .mockResolvedValueOnce([
+        { id: "inv-tz", role: "INVENTORY_MANAGER", storeId: "store-tz-001" },
+      ]);
     mockPrisma.notification.createMany.mockResolvedValue({ count: 2 });
 
     await checkAndNotifyLowStock(["prod-0", "prod-low"]);
 
     expect(mockPrisma.user.findMany).toHaveBeenNthCalledWith(1, {
-      where: { role: { in: ["ADMIN", "INVENTORY_MANAGER"] }, isActive: true },
-      select: { id: true, role: true },
+      where: { role: { in: ["ADMIN", "INVENTORY_MANAGER"] }, isActive: true, storeId: "store-sf-main" },
+      select: { id: true, role: true, storeId: true },
     });
     expect(mockPrisma.user.findMany).toHaveBeenNthCalledWith(2, {
-      where: { role: { in: ["INVENTORY_MANAGER"] }, isActive: true },
-      select: { id: true, role: true },
+      where: { role: { in: ["INVENTORY_MANAGER"] }, isActive: true, storeId: "store-tz-001" },
+      select: { id: true, role: true, storeId: true },
     });
   });
 });

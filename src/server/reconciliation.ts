@@ -30,12 +30,16 @@ export interface ReconciliationSummary {
  * SUM(StockMovement.quantityDelta) === StockBalance.quantityOnHand
  * for every (productId, warehouseId), plus active in-transit & transit-loss totals.
  */
-export async function runStockReconciliation(): Promise<ReconciliationSummary> {
+export async function runStockReconciliation(
+  storeId?: string | null,
+): Promise<ReconciliationSummary> {
+  const storeFilter = storeId ? { storeId } : {};
   return prisma.$transaction(
     async (tx) => {
       const [balances, groupedMovements, typeGroups, inTransitItems, transitLossAgg] =
         await Promise.all([
           tx.stockBalance.findMany({
+            where: storeFilter,
             select: {
               productId: true,
               warehouseId: true,
@@ -45,16 +49,23 @@ export async function runStockReconciliation(): Promise<ReconciliationSummary> {
             },
           }),
           tx.stockMovement.groupBy({
+            where: storeFilter,
             by: ["productId", "warehouseId"],
             _sum: { quantityDelta: true },
           }),
           tx.stockMovement.groupBy({
+            where: storeFilter,
             by: ["type"],
             _count: { _all: true },
             _sum: { quantityDelta: true, auditQty: true },
           }),
           tx.stockTransferItem.findMany({
-            where: { transfer: { status: "DISPATCHED" } },
+            where: {
+              transfer: {
+                status: "DISPATCHED",
+                ...(storeId ? { storeId } : {}),
+              },
+            },
             select: {
               dispatchedQty: true,
               receivedQty: true,
@@ -62,6 +73,7 @@ export async function runStockReconciliation(): Promise<ReconciliationSummary> {
             },
           }),
           tx.stockTransferItem.aggregate({
+            where: storeId ? { transfer: { storeId } } : undefined,
             _sum: { transitLossQty: true },
           }),
         ]);
