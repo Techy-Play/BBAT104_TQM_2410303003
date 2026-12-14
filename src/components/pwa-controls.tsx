@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, Download, RefreshCw, Smartphone, WifiOff, X } from "lucide-react";
+import { Download, RefreshCw, Smartphone, WifiOff, X } from "lucide-react";
 import { usePwaOptional } from "@/components/pwa-provider";
 import { Button } from "@/components/ui/button";
 
@@ -18,17 +18,6 @@ export function InstallPwaButton({ variant = "sidebar" }: InstallPwaButtonProps)
   } = usePwaOptional();
 
   if (isInstalled) {
-    if (variant === "sidebar" || variant === "login") {
-      return (
-        <div
-          aria-label="StockFlow installed in standalone mode"
-          className="flex items-center justify-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--secondary)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--muted-foreground)]"
-        >
-          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-          <span>Installed App</span>
-        </div>
-      );
-    }
     return null;
   }
 

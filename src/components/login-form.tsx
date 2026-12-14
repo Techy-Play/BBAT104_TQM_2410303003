@@ -6,6 +6,7 @@ import { signIn } from "next-auth/react";
 import { useEffect, useState } from "react";
 import { notifyNavigationStart } from "@/components/navigation-progress";
 import { useAppUi } from "@/components/providers";
+import { usePwaOptional } from "@/components/pwa-provider";
 import { InstallPwaButton } from "@/components/pwa-controls";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,6 +38,7 @@ export function LoginForm({
 }: LoginFormProps) {
   const router = useRouter();
   const { pushToast } = useAppUi();
+  const { isInstalled } = usePwaOptional();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -237,17 +239,18 @@ export function LoginForm({
                 </LoadingButton>
               </Field>
 
-              {installSlot ? (
-                <>
-                  <FieldSeparator>Desktop &amp; Mobile App</FieldSeparator>
-                  <div>{installSlot}</div>
-                </>
-              ) : (
-                <>
-                  <FieldSeparator>Desktop &amp; Mobile App</FieldSeparator>
-                  <InstallPwaButton variant="login" />
-                </>
-              )}
+              {!isInstalled &&
+                (installSlot ? (
+                  <>
+                    <FieldSeparator>Desktop &amp; Mobile App</FieldSeparator>
+                    <div>{installSlot}</div>
+                  </>
+                ) : (
+                  <>
+                    <FieldSeparator>Desktop &amp; Mobile App</FieldSeparator>
+                    <InstallPwaButton variant="login" />
+                  </>
+                ))}
             </FieldGroup>
           </form>
 
