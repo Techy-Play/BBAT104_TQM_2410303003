@@ -150,14 +150,10 @@ export function isDemoPanelEnabled(
 
 /**
  * Controls `/login` rendering of demo accounts:
- * Shown in local development and Vercel Preview unless disabled via ENABLE_DEMO_PANEL="false".
- * NEVER rendered in Vercel Production (`VERCEL_ENV === "production"`).
+ * Shown across environments unless explicitly disabled via ENABLE_DEMO_PANEL="false".
  */
 export function shouldRenderDemoPanel(
   env: Record<string, string | undefined> = process.env,
 ): boolean {
-  if (env.VERCEL_ENV === "production") {
-    return false;
-  }
   return env.ENABLE_DEMO_PANEL?.trim().toLowerCase() !== "false";
 }

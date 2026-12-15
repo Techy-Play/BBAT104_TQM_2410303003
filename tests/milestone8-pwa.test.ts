@@ -185,12 +185,23 @@ describe("Milestone 8 — StockFlow PWA Branding, Manifest, Service Worker & Ins
     }
   });
 
-  it("shows stakeholder demo accounts across Preview and local, and hides demo credentials in Production", () => {
-    expect(shouldRenderDemoPanel({ NODE_ENV: "production", VERCEL_ENV: "production" })).toBe(
-      false,
-    );
+  it("shows stakeholder demo accounts across Preview, local, and Production unless disabled via ENABLE_DEMO_PANEL=false", () => {
+    expect(
+      shouldRenderDemoPanel({
+        NODE_ENV: "production",
+        VERCEL_ENV: "production",
+        ENABLE_DEMO_PANEL: "true",
+      }),
+    ).toBe(true);
     expect(shouldRenderDemoPanel({ NODE_ENV: "production", VERCEL_ENV: "preview" })).toBe(true);
     expect(shouldRenderDemoPanel({ NODE_ENV: "development" })).toBe(true);
+    expect(
+      shouldRenderDemoPanel({
+        NODE_ENV: "production",
+        VERCEL_ENV: "production",
+        ENABLE_DEMO_PANEL: "false",
+      }),
+    ).toBe(false);
     expect(
       shouldRenderDemoPanel({
         NODE_ENV: "production",
