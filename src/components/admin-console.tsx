@@ -454,11 +454,16 @@ export function AdminConsole({
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-zinc-200 bg-white p-6 dark:border-[#292929] dark:bg-[#141414]">
         <div>
           <h1 className="text-lg font-semibold text-zinc-900 dark:text-[#F5F5F5]">
-            User &amp; Access Management (Dynamic RBAC)
+            {capabilities.canManageUsers || capabilities.canManageRoles
+              ? "User & Access Management (Dynamic RBAC)"
+              : capabilities.canManageSettings
+                ? "System Thresholds & Audit Compliance"
+                : "Audit Logs & Compliance"}
           </h1>
           <p className="mt-1 text-xs text-zinc-500 dark:text-[#A3A3A3]">
-            Manage staff &amp; stakeholder accounts, custom roles with module-level permissions,
-            live JWT session revocation, thresholds, and audit trails.
+            {capabilities.canManageUsers || capabilities.canManageRoles
+              ? "Manage staff & stakeholder accounts, custom roles with module-level permissions, live JWT session revocation, thresholds, and audit trails."
+              : "Inspect tamper-resistant security, role change, stock approval, and authorization audit trails."}
           </p>
         </div>
 
@@ -1233,9 +1238,9 @@ export function AdminConsole({
               e.preventDefault();
               void fetchAuditLogs({ page: 1 });
             }}
-            className="grid gap-2 rounded-md border border-zinc-200 bg-zinc-50 p-3 dark:border-[#292929] dark:bg-[#111111] sm:grid-cols-2 lg:grid-cols-6"
+            className="grid gap-2 rounded-md border border-zinc-200 bg-zinc-50 p-3 dark:border-[#292929] dark:bg-[#111111] sm:grid-cols-2 lg:grid-cols-12"
           >
-            <div className="relative lg:col-span-2">
+            <div className="relative lg:col-span-3">
               <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-zinc-400" />
               <input
                 type="text"
@@ -1253,7 +1258,7 @@ export function AdminConsole({
                 void fetchAuditLogs({ page: 1, action: val });
               }}
               aria-label="Filter by action"
-              className="rounded border border-zinc-300 bg-white px-2.5 py-1 text-xs dark:border-[#292929] dark:bg-[#141414]"
+              className="w-full rounded border border-zinc-300 bg-white px-2.5 py-1 text-xs dark:border-[#292929] dark:bg-[#141414] lg:col-span-2"
             >
               <option value="ALL">All Actions</option>
               {auditActionOptions.map((act) => (
@@ -1270,7 +1275,7 @@ export function AdminConsole({
                 void fetchAuditLogs({ page: 1, entityType: val });
               }}
               aria-label="Filter by entity"
-              className="rounded border border-zinc-300 bg-white px-2.5 py-1 text-xs dark:border-[#292929] dark:bg-[#141414]"
+              className="w-full rounded border border-zinc-300 bg-white px-2.5 py-1 text-xs dark:border-[#292929] dark:bg-[#141414] lg:col-span-2"
             >
               <option value="ALL">All Entities</option>
               {auditEntityOptions.map((ent) => (
@@ -1279,23 +1284,23 @@ export function AdminConsole({
                 </option>
               ))}
             </select>
-            <div className="flex items-center gap-1.5">
+            <div className="flex min-w-0 items-center gap-1.5 lg:col-span-3">
               <input
                 type="date"
                 value={auditDateFrom}
                 onChange={(e) => setAuditDateFrom(e.target.value)}
                 aria-label="Date from"
-                className="w-full rounded border border-zinc-300 bg-white px-2 py-1 text-[11px] dark:border-[#292929] dark:bg-[#141414]"
+                className="min-w-0 flex-1 rounded border border-zinc-300 bg-white px-2 py-1 text-[11px] dark:border-[#292929] dark:bg-[#141414]"
               />
               <input
                 type="date"
                 value={auditDateTo}
                 onChange={(e) => setAuditDateTo(e.target.value)}
                 aria-label="Date to"
-                className="w-full rounded border border-zinc-300 bg-white px-2 py-1 text-[11px] dark:border-[#292929] dark:bg-[#141414]"
+                className="min-w-0 flex-1 rounded border border-zinc-300 bg-white px-2 py-1 text-[11px] dark:border-[#292929] dark:bg-[#141414]"
               />
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 lg:col-span-2">
               <button
                 type="submit"
                 className="flex-1 rounded bg-zinc-900 px-3 py-1 text-xs font-medium text-white hover:bg-zinc-800 dark:bg-[#F5F5F5] dark:text-[#090909]"

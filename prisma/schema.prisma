@@ -239,6 +239,7 @@ model Store {
   supplierDispatches    SupplierDispatch[]
   supplierInvoices      SupplierInvoice[]
   notifications         Notification[]
+  complaints            Complaint[]
 
   @@index([status, code])
 }
@@ -328,6 +329,8 @@ model User {
   recordedInvoices       SupplierInvoice[]      @relation("InvoiceRecorder")
   approvedInvoices       SupplierInvoice[]      @relation("InvoiceApprover")
   notifications          Notification[]
+  filedComplaints        Complaint[]            @relation("ComplaintCreator")
+  resolvedComplaints     Complaint[]            @relation("ComplaintResolver")
 
   @@index([role, isActive])
   @@index([customRoleId])
@@ -1327,4 +1330,56 @@ model Notification {
   @@index([userId, isRead, createdAt(sort: Desc)])
   @@index([userId, createdAt(sort: Desc)])
   @@index([storeId])
+}
+
+enum ComplaintCategory {
+  PLATFORM_UI_UX
+  PLATFORM_FUNCTIONALITY
+  PRODUCT_QUALITY
+  INVENTORY_INTERNAL
+  SUPPLIER_PROCUREMENT
+  STORE_INTERNAL
+  OTHER
+}
+
+enum ComplaintPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum ComplaintStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  CLOSED
+}
+
+model Complaint {
+  id              String            @id @default(uuid())
+  complaintNumber String            @unique
+  storeId         String?
+  createdById     String
+  createdByRole   Role
+  category        ComplaintCategory
+  priority        ComplaintPriority @default(MEDIUM)
+  status          ComplaintStatus   @default(OPEN)
+  subject         String
+  description     String
+  relatedEntity   String?
+  assignedRole    Role
+  resolutionNote  String?
+  resolvedById    String?
+  resolvedAt      DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  store      Store? @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  createdBy  User   @relation("ComplaintCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  resolvedBy User?  @relation("ComplaintResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([storeId, assignedRole, status, createdAt(sort: Desc)])
+  @@index([assignedRole, status, createdAt(sort: Desc)])
+  @@index([createdById, createdAt(sort: Desc)])
 }
