@@ -12,7 +12,11 @@ const SESSION_COOKIE_NAMES = [
 
 export async function GET(request: NextRequest) {
   const target = buildSameOriginRedirectUrl(request, "/login");
-  target.searchParams.set("reason", "session_updated");
+  const reason =
+    request.nextUrl.searchParams.get("reason") === "signed_out"
+      ? "signed_out"
+      : "session_updated";
+  target.searchParams.set("reason", reason);
 
   const response = NextResponse.redirect(target);
   for (const name of SESSION_COOKIE_NAMES) {

@@ -129,7 +129,7 @@ export function LoginForm({
   return (
     <div
       className={cn(
-        "mx-auto flex w-full flex-col gap-6",
+        "mx-auto flex w-full max-w-full min-w-0 flex-col gap-6",
         hasDemoAccounts ? "max-w-5xl" : "max-w-sm",
         className,
       )}
@@ -137,14 +137,14 @@ export function LoginForm({
     >
       <div
         className={cn(
-          "grid gap-6 transition-all duration-200",
+          "grid w-full min-w-0 gap-6 transition-all duration-200",
           hasDemoAccounts ? "lg:grid-cols-12 lg:items-start" : "grid-cols-1",
           redirecting && "pointer-events-none scale-[0.99] opacity-40",
         )}
       >
         <div
           className={cn(
-            "rounded-xl border border-[var(--border)] bg-[var(--card)] p-6 sm:p-8 shadow-sm",
+            "min-w-0 w-full rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 sm:p-8 shadow-sm",
             hasDemoAccounts ? "lg:col-span-5" : "w-full",
           )}
         >
@@ -260,7 +260,7 @@ export function LoginForm({
         </div>
 
         {hasDemoAccounts && (
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-6 sm:p-7 shadow-sm lg:col-span-7">
+          <div className="min-w-0 w-full rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 sm:p-7 shadow-sm lg:col-span-7">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-700 dark:text-amber-300">
@@ -277,7 +277,7 @@ export function LoginForm({
               </div>
             </div>
 
-            <div className="mt-4 max-h-[420px] overflow-x-auto overflow-y-auto rounded-lg border border-[var(--border)]">
+            <div className="mt-4 max-h-[420px] w-full max-w-full overflow-x-auto overflow-y-auto rounded-lg border border-[var(--border)]">
               <table className="w-full border-collapse text-left text-xs">
                 <thead className="bg-[var(--muted)] text-[var(--muted-foreground)]">
                   <tr>
@@ -306,7 +306,7 @@ export function LoginForm({
                         </td>
                         <td className="px-3.5 py-3 align-top font-mono text-[11px] text-[var(--foreground)]">
                           <div className="font-semibold">{acc.username}</div>
-                          <div className="text-[10px] text-[var(--muted-foreground)]">
+                          <div className="break-all text-[10px] text-[var(--muted-foreground)]">
                             {acc.email}
                           </div>
                           <div className="mt-0.5 text-[var(--muted-foreground)]">

@@ -459,10 +459,11 @@ export function AppShell({ user, children }: AppShellProps) {
     setSigningOut(true);
     try {
       clearAllDeviceCache();
-      await signOut({ redirect: false });
-      router.push("/login");
-      router.refresh();
-    } finally {
+      await signOut({ redirect: false }).catch(() => undefined);
+      // Clear Auth.js/NextAuth cookies directly on the active origin so custom domains
+      // (e.g. ihgst-portal.quest) never get stuck when AUTH_URL points to vercel.app.
+      window.location.assign("/api/auth/session-reset?reason=signed_out");
+    } catch {
       setSigningOut(false);
     }
   }
