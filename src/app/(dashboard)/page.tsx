@@ -234,7 +234,7 @@ export default async function WorkspaceOverviewPage() {
               <span>Reports</span>
             </Link>
           )}
-          {can(PERMISSIONS.TQM_VIEW) && (
+          {actor.isSuperAdmin && can(PERMISSIONS.TQM_VIEW) && (
             <Link
               href="/tqm"
               className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--secondary)] px-3 py-2 text-xs font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--accent)]"

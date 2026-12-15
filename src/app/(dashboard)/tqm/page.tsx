@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { ForbiddenCard } from "@/components/forbidden-card";
 import { TqmWorkspace } from "@/components/tqm-workspace";
-import { AuthError, ForbiddenError, requireAuth, requireStoreScope } from "@/lib/auth";
+import { AuthError, ForbiddenError, requireAuth } from "@/lib/auth";
 import { hasPermission, PERMISSIONS } from "@/lib/rbac";
 import { getTqmOverview } from "@/server/tqm";
 
@@ -19,7 +19,13 @@ export default async function TqmPage() {
     throw error;
   }
 
-  const storeId = actor.isSuperAdmin ? null : requireStoreScope(actor);
+  if (!actor.isSuperAdmin) {
+    return (
+      <ForbiddenCard message="Only the platform owner (Super Admin) can access the TQM & Quality Assurance Hub." />
+    );
+  }
+
+  const storeId = null;
   const initialData = await getTqmOverview(storeId);
 
   return (

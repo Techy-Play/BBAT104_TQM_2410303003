@@ -574,8 +574,8 @@ export const ROLE_META: Record<Role, RoleMetaInfo> = {
     label: "TQM Auditor",
     badgeClass:
       "bg-cyan-50 text-cyan-800 border border-cyan-200 dark:bg-cyan-950/50 dark:text-cyan-300 dark:border-cyan-800",
-    summary: "Read-only compliance inspection across stock movements, audit logs, TQM Quality Hub & reports",
-    defaultRoute: "/tqm",
+    summary: "Read-only compliance inspection across stock movements, audit logs & reports",
+    defaultRoute: "/",
   },
   B2B_CUSTOMER: {
     label: "B2B Customer",

@@ -226,7 +226,7 @@ function AppSidebarInner({
           label: "TQM Quality Hub",
           href: "/tqm",
           icon: Sparkles,
-          visible: can(PERMISSIONS.TQM_VIEW),
+          visible: user.role === "SUPER_ADMIN" && can(PERMISSIONS.TQM_VIEW),
         },
       ],
     },

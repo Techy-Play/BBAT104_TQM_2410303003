@@ -84,8 +84,8 @@ export const DEMO_ACCOUNTS: readonly DemoAccountSpec[] = [
     name: "Meera Nair (TQM Auditor)",
     role: "TQM_AUDITOR",
     department: "Quality & Compliance",
-    landingRoute: "/tqm",
-    purpose: "Strict read-only inspection of stock movements, audit logs, TQM hub & reports",
+    landingRoute: "/",
+    purpose: "Strict read-only inspection of stock movements, audit logs & reports",
     isPrimaryDemo: true,
   },
   {
