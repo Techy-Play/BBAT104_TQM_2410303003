@@ -69,3 +69,11 @@ Seeded and managed live in PostgreSQL table `FmeaItem` (`RPN = Severity × Occur
   - **Measured Q13 Empirical Improvement (Observed Baseline from Neon Benchmarks)**:
     - **25,000-Row Exact SKU Lookup (`SKU_EXACT`)**: Improved from `1.881 ms` (`674` buffer pages, `Seq Scan`) to **`0.045 ms`** (`3` buffer pages, B-tree `Index Scan`) — **41.80x engine speedup**.
     - **25,000-Row Name Substring (`NAME_SUBSTRING`, `"Series-249"`)**: Improved from `5.030 ms` (`338` pages, `Seq Scan`) to **`0.641 ms`** (`109` pages, `pg_trgm` GIN `Bitmap Index Scan`) — **7.85x engine speedup** and eliminated warm Node-to-Neon tail latency spikes (`2,006.66 ms` -> `401.60 ms` max).
+
+
+---
+
+## Governance & Continuous Feedback Updates (M15)
+
+- **Platform-Owner Exclusive TQM Hub**: The **TQM & Quality Assurance Hub (`BBAT104 — Q13`)** at `/tqm` is visible and accessible exclusively to `SUPER_ADMIN` (Platform Owner), ensuring Store Admins and operational staff cannot alter or view cross-store quality governance while real GRN/transfer defects continue to flow into `DefectLog` automatically.
+- **Role-Hierarchy Complaints Loop**: User-reported UI/UX, functional, product quality, procurement, and internal operational issues submitted on `/complaints` are routed automatically to the responsible manager, Store Admin, or Platform Super Admin and tracked with audit logs and notifications to inform PDCA corrective actions.

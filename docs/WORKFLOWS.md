@@ -160,3 +160,22 @@ flowchart LR
 - **Interactive FMEA & RPN Calculator**: `ADMIN` and `INVENTORY_MANAGER` update `severity`, `occurrence`, and `detection` (`1..10`), server recomputes `RPN = S × O × D`, persists to `FmeaItem`, and writes `AuditLog(FMEA_UPDATED)`.
 - **Defect Checksheet → Pareto → 4M Fishbone**: Live `DefectLog` entries (from GRN damaged/rejected items, transfer `TRANSIT_LOSS`, or manual `POST /api/tqm/defects`) drive Pareto 80/20 cumulative calculations and 4M Fishbone branches (`PEOPLE`, `PROCESS`, `SOFTWARE_CODE`, `INFRASTRUCTURE`). Clean empty states display when zero defects exist.
 - **PDCA Improvement Cycles**: Tracks genuine `PLAN -> DO -> CHECK -> ACT -> COMPLETED` interventions linked optionally to `DefectLog` entries and measured before/after metrics.
+
+
+---
+
+## 10. Complaints & Role-Hierarchy Escalation Workflow (`/complaints`)
+
+1. Any authenticated user opens `/complaints` from the sidebar and selects a category (`PLATFORM_UI_UX`, `PLATFORM_FUNCTIONALITY`, `PRODUCT_QUALITY`, `INVENTORY_INTERNAL`, `SUPPLIER_PROCUREMENT`, `STORE_INTERNAL`, `OTHER`), priority, and description.
+2. `resolveComplaintAssignee(category, submitterRole)` automatically determines the handler:
+   - `PLATFORM_UI_UX` / `PLATFORM_FUNCTIONALITY` -> `SUPER_ADMIN` (Platform Owner).
+   - `PRODUCT_QUALITY` / `INVENTORY_INTERNAL` -> `INVENTORY_MANAGER` for store staff/customers, `ADMIN` for managers/suppliers, and `SUPER_ADMIN` when filed by `ADMIN`.
+   - `SUPPLIER_PROCUREMENT` -> `PURCHASE_MANAGER` for store staff, `ADMIN` for managers/suppliers, and `SUPER_ADMIN` when filed by `ADMIN`.
+   - `STORE_INTERNAL` / `OTHER` -> `ADMIN` (Store Administrator) for store users/stakeholders, and `SUPER_ADMIN` when filed by `ADMIN`.
+3. `POST /api/complaints` persists the `Complaint` (`CMP-YYYYMMDD-XXXX`), records an `AuditLog` entry, and notifies the target role via `notifyRoles()`.
+4. Authorized handlers (enforced by `canHandleComplaint()` with store isolation and no-self-resolution) transition status (`OPEN -> IN_REVIEW -> RESOLVED -> CLOSED`) with a required resolution note, notifying the submitter.
+
+## 11. TQM Quality Hub Governance (`/tqm`)
+
+- Sidebar link, dashboard quick-link, `PAGE /tqm`, and `GET /api/tqm` are strictly restricted to **`SUPER_ADMIN` (Platform Owner)**; Store Admins, Managers, and all other users receive `403 — Access Denied` on direct navigation.
+- Real operational events (`GRN` damaged/rejected goods and warehouse `StockTransfer` transit losses) continue to feed `DefectLog` automatically in the database so platform-wide TQM analytics remain grounded in actual operational records.

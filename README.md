@@ -26,6 +26,7 @@ StockFlow is a multi-user inventory operations and TQM platform featuring an **i
 | **M14.1–M14.5** | Multi-tenant Store isolation (`SUPER_ADMIN`, `SF-MAIN`, `TZ-001`), store-scoped constraints & cross-store IDOR hardening | Complete |
 | **M5 (AP)** | Supplier Invoice recording, PO + GRN + Invoice 3-way matching, variance holds, non-self-approval, AP payment tracking | Complete |
 | **M10 (Alerts)** | Focused role/store Notification Bell + `/notifications` Notification Centre (filters, search, pagination, clear-read) | Complete |
+| **M15 (UX & Support)** | Full-viewport `/login` hero + feature slideshow + Gmail Contact form, device TTL cache, Dashboard txn search, `SUPER_ADMIN`-only TQM Hub, role-routed `/complaints` | Complete |
 
 ---
 
@@ -61,7 +62,7 @@ TQM/Project/
 │   ├── lib/                       # Auth, RBAC, PWA helpers, rate limiter, export sanitizer, EXPLAIN parser
 │   └── server/                    # Atomic stock engine, procurement, 3-way AP, transfers, search, benchmarks, analytics, reports, TQM, notifications
 ├── public/                        # Web App Manifest, Service Worker (sw.js), brand assets & app icons
-└── tests/                         # Unit (49 tests) & live Neon PostgreSQL integration (42 tests) suites (91 total)
+└── tests/                         # Unit (54 tests) & live Neon PostgreSQL integration (42 tests) suites (96 total)
 ```
 
 ---
@@ -92,9 +93,9 @@ TQM/Project/
    ```bash
    npm run typecheck
    npm run lint
-   npm run test:unit         # 10 unit suites (49 tests, no DB required)
+   npm run test:unit         # 11 unit suites (54 tests, no DB required)
    npm run test:integration  # 10 PostgreSQL integration suites (42 tests, requires seeded DB)
-   npm run test              # Full suite (20 files, 91 tests)
+   npm run test              # Full suite (21 files, 96 tests)
    npm run build
    npm run dev
    ```
@@ -109,16 +110,37 @@ StockFlow supports a multi-store architecture with a platform-level `SUPER_ADMIN
 
 | Role | Scope | Primary Operational Responsibilities |
 | :--- | :--- | :--- |
-| **Super Admin** (`SUPER_ADMIN`) | Platform (`/platform`) | Create/suspend/reactivate stores, provision Store Admins, view platform-wide stats & audit (no routine store stock edits) |
+| **Super Admin** (`SUPER_ADMIN`) | Platform (`/platform`, `/tqm`) | Create/suspend/reactivate stores, provision Store Admins, exclusive TQM Quality Hub oversight, platform-wide audit & escalations |
 | **Store Admin** (`ADMIN`) | Store-scoped | Users, custom roles, per-store currency/thresholds, PO approvals, high-impact adjustments, 3-way AP variance approvals & payments |
 | **Inventory Manager** (`INVENTORY_MANAGER`) | Store-scoped | Catalog CRUD, normal adjustments, large issues, GRN discrepancy verification, transfers, B2B order approvals, TQM write |
 | **Purchase Manager** (`PURCHASE_MANAGER`) | Store-scoped | Suppliers, PR approvals, PO preparation, Supplier Invoice recording (3-way match), report exports |
 | **Storekeeper** (`STOREKEEPER`) | Store-scoped | PR requests, physical GRNs, material issues/returns, adjustment requests, transfer dispatch/receipt, view-only reports (`403` export) |
 | **Billing Cashier** (`BILLING_CASHIER`) | Store-scoped (`/pos`) | POS checkout (`Ctrl+I` product search), tax/receipts, and verified POS returns |
-| **TQM Auditor** (`TQM_AUDITOR`) | Store-scoped | Independent read-only access to TQM Hub, FMEA, Defect Checksheets, reports/exports, and Audit Trail |
+| **TQM Auditor** (`TQM_AUDITOR`) | Store-scoped (`/`) | Independent read-only inspection of reports/exports, stock movements, and Audit Trail |
 | **B2B Customer** (`B2B_CUSTOMER`) | Multi-store (`/customer`) | Browse active stores and place/track wholesale orders from one account |
 | **Supplier** (`SUPPLIER`) | Vendor-scoped (`/supplier`) | View assigned Purchase Orders and submit shipment dispatch notices (no direct stock balance access) |
 | **Custom Roles** (`CUSTOM`) | Store-scoped | Admin-defined permission bundles dynamically enforced across UI and APIs |
+
+---
+
+## TQM Process & Quality Governance (BBAT104 — Q13)
+
+StockFlow embeds Total Quality Management directly into daily inventory operations rather than treating quality as a separate spreadsheet:
+
+- **Assigned Quality Goal (`Q13 – Faster Search & Retrieval`)**: Multi-field search filters, bi-directional server sorting, `Ctrl+K` Global Quick Search (plus `Ctrl+I` in POS), PostgreSQL `BTREE` + `pg_trgm` GIN trigram indexing, and live `EXPLAIN ANALYZE` benchmarking across isolated `1K` / `10K` / `25K` tables (`/benchmarks`).
+- **Poka-Yoke (Mistake-Proofing) Controls**: Zero-negative-stock row locks (`SELECT ... FOR UPDATE`), universal no-self-approval across PR/PO/GRN/Adjustments/Transfers/3-Way AP, `@unique idempotencyKey` duplicate-submission guards (`HTTP 409 Conflict`), and `0`-stock click blocking in POS.
+- **TQM & Quality Assurance Hub (`/tqm`)**: Exclusively visible and accessible to the **Platform Owner (`SUPER_ADMIN`)** for platform-wide governance of **House of Quality (HOQ)**, **FMEA & RPN** (`Severity × Occurrence × Detection`), **Defect Checksheets / Pareto (80/20) / 4M Fishbone**, and **PDCA** cycles. Store-level `DefectLog` rows are populated automatically from genuine GRN damaged/rejected deliveries and warehouse transit losses—never fabricated baseline data.
+- **Continuous Feedback & Escalations (`/complaints`)**: Role-hierarchy complaint routing channels UI/UX/platform issues directly to `SUPER_ADMIN` and operational/product/procurement issues to `INVENTORY_MANAGER`, `PURCHASE_MANAGER`, or `ADMIN` (escalating Store Admin filings to `SUPER_ADMIN`), feeding PDCA review.
+
+---
+
+## Technical Workflow & Architecture
+
+1. **Authentication & Multi-Tenant Isolation**: Auth.js v5 Credentials + JWT (`tokenVersion` revocation) + server-side RBAC (`requireAuth()`, `requireStoreScope()`). Every store-owned model (`Product`, `Warehouse`, `Supplier`, `PurchaseOrder`, `StockBalance`, `StockMovement`, `Complaint`, etc.) is scoped by `storeId` on the server.
+2. **Atomic Inventory & Procurement Pipeline**:
+   - **PR → PO → GRN → 3-Way AP**: Purchase Requests (`PR_CREATE` → `PR_APPROVE`) convert to Purchase Orders (`PO_CREATE` → `ADMIN` approval), receive partial/full deliveries via GRN (`accepted` posts immediately and updates Global WAC; `damaged`/`rejected`/`excess` enter independent verification), and match against vendor invoices via **3-Way AP Matching** (`MATCHED` vs. `VARIANCE_HOLD`).
+   - **Material Issues, Returns, Adjustments & Transfers**: Issues/adjustments above store thresholds require non-self manager/Admin approval before mutating `StockBalance`; multi-item warehouse transfers track `REQUESTED → APPROVED → IN_TRANSIT → RECEIVED` with explicit transit-loss recording; every balance mutation writes an immutable `StockMovement` + `AuditLog` inside one PostgreSQL transaction.
+3. **Client Performance & Caching**: Device-side TTL cache (`src/lib/device-cache.ts`) accelerates repeat dashboard/list loads and clears automatically on Sign Out; idle route prefetching and static PWA precaching (`/sw.js`) keep navigation responsive without ever caching `/api/*` or stale balances.
 
 ---
 
@@ -174,7 +196,7 @@ StockFlow is packaged as a standalone installable PWA using Next.js App Router m
 17. [docs/STOCKFLOW_SECURITY_AUDIT.md](docs/STOCKFLOW_SECURITY_AUDIT.md) — Security & multi-tenant isolation audit
 18. [docs/STOCKFLOW_DEPLOYMENT_READINESS.md](docs/STOCKFLOW_DEPLOYMENT_READINESS.md) — Deployment & release readiness checklist
 19. [docs/STOCKFLOW_FINAL_USER_GUIDE.md](docs/STOCKFLOW_FINAL_USER_GUIDE.md) — Final user & operations guide (`M0–M14.5`, `M5`, `M10`, `Q13`)
-12. [docs/USER_MANUAL.md](docs/USER_MANUAL.md) — Role-by-role operational user manual
-13. [docs/TEST_PLAN.md](docs/TEST_PLAN.md) — Automated and browser verification test matrix
-14. [docs/DEPLOYMENT_CHECKLIST.md](docs/DEPLOYMENT_CHECKLIST.md) — Vercel Preview/Production & Neon backup/PITR runbook
-15. [docs/CHANGELOG.md](docs/CHANGELOG.md) — Versioned milestone changelog (`[0.1.0]`–`[0.7.0]`)
+20. [docs/USER_MANUAL.md](docs/USER_MANUAL.md) — Role-by-role operational user manual
+21. [docs/TEST_PLAN.md](docs/TEST_PLAN.md) — Automated and browser verification test matrix
+22. [docs/DEPLOYMENT_CHECKLIST.md](docs/DEPLOYMENT_CHECKLIST.md) — Vercel Preview/Production & Neon backup/PITR runbook
+23. [docs/CHANGELOG.md](docs/CHANGELOG.md) — Versioned milestone changelog (`[0.1.0]`–`[0.7.0]`)
