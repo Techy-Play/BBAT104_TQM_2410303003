@@ -8,21 +8,30 @@ import {
   Building2,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   CreditCard,
+  Eye,
   FileSpreadsheet,
   Gauge,
+  ImagePlus,
   Keyboard,
   Layers,
   Lock,
+  Mail,
   PackageCheck,
+  Pause,
+  Play,
   Search,
+  Send,
   ShieldCheck,
   Smartphone,
   Sparkles,
   Store,
+  Trash2,
   Zap,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 type ShowcaseTabKey = "q13" | "ledger" | "multistore" | "tqm";
 
@@ -40,7 +49,7 @@ interface TabSpec {
 const SHOWCASE_TABS: TabSpec[] = [
   {
     key: "q13",
-    label: "Q13 Instant Search",
+    label: "Quick Search",
     badge: "Quality Goal Q13",
     headline: "Find Any SKU, Supplier, or PO in Milliseconds — Even at 25,000+ Items",
     problemSolved:
@@ -160,18 +169,231 @@ const WORKFLOW_STEPS = [
   },
 ];
 
+interface AttachedImage {
+  id: string;
+  name: string;
+  previewUrl: string;
+}
+
+function renderInlineMarkdown(text: string): ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return <strong key={idx}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
+      return <em key={idx}>{part.slice(1, -1)}</em>;
+    }
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <code
+          key={idx}
+          className="rounded bg-[var(--secondary)] px-1 py-0.5 font-mono text-[11px]"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    const linkMatch = /^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/.exec(part);
+    if (linkMatch) {
+      return (
+        <a
+          key={idx}
+          href={linkMatch[2]}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-cyan-600 underline dark:text-cyan-400"
+        >
+          {linkMatch[1]}
+        </a>
+      );
+    }
+    return <span key={idx}>{part}</span>;
+  });
+}
+
+function MarkdownMessagePreview({
+  markdown,
+  images,
+}: {
+  markdown: string;
+  images: AttachedImage[];
+}) {
+  const lines = markdown.split(/\r?\n/);
+
+  return (
+    <div className="min-h-[120px] space-y-2 rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 text-xs text-[var(--foreground)]">
+      {markdown.trim().length === 0 && images.length === 0 ? (
+        <p className="text-[var(--muted-foreground)]">Nothing to preview yet.</p>
+      ) : (
+        lines.map((line, i) => {
+          const trimmed = line.trim();
+          if (!trimmed) return <div key={i} className="h-1" />;
+          const imgMatch = /^!\[([^\]]*)\]\((https?:\/\/[^)]+)\)$/.exec(trimmed);
+          if (imgMatch) {
+            return (
+              <div key={i} className="overflow-hidden rounded-md border border-[var(--border)]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={imgMatch[2]}
+                  alt={imgMatch[1] || "Embedded image"}
+                  className="max-h-48 w-full object-contain bg-black/5"
+                />
+              </div>
+            );
+          }
+          if (trimmed.startsWith("### ")) {
+            return (
+              <h4 key={i} className="text-sm font-semibold">
+                {renderInlineMarkdown(trimmed.slice(4))}
+              </h4>
+            );
+          }
+          if (trimmed.startsWith("## ")) {
+            return (
+              <h3 key={i} className="text-base font-bold">
+                {renderInlineMarkdown(trimmed.slice(3))}
+              </h3>
+            );
+          }
+          if (trimmed.startsWith("# ")) {
+            return (
+              <h2 key={i} className="text-base font-bold">
+                {renderInlineMarkdown(trimmed.slice(2))}
+              </h2>
+            );
+          }
+          if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
+            return (
+              <div key={i} className="flex items-start gap-2 pl-2">
+                <span>•</span>
+                <span>{renderInlineMarkdown(trimmed.slice(2))}</span>
+              </div>
+            );
+          }
+          return <p key={i}>{renderInlineMarkdown(line)}</p>;
+        })
+      )}
+      {images.length > 0 && (
+        <div className="grid grid-cols-2 gap-2 pt-2 sm:grid-cols-3">
+          {images.map((img) => (
+            <div key={img.id} className="rounded border border-[var(--border)] p-1">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={img.previewUrl}
+                alt={img.name}
+                className="h-20 w-full rounded object-cover"
+              />
+              <p className="mt-1 truncate text-[10px] text-[var(--muted-foreground)]">{img.name}</p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function LoginLandingShowcase() {
   const [activeTab, setActiveTab] = useState<ShowcaseTabKey>("q13");
-  const current = SHOWCASE_TABS.find((t) => t.key === activeTab) ?? SHOWCASE_TABS[0]!;
+  const [slideshowPaused, setSlideshowPaused] = useState(false);
+
+  const [contactName, setContactName] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [contactMessage, setContactMessage] = useState("");
+  const [messageMode, setMessageMode] = useState<"write" | "preview">("write");
+  const [attachedImages, setAttachedImages] = useState<AttachedImage[]>([]);
+  const [gmailRedirectHref, setGmailRedirectHref] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const activeIndex = Math.max(
+    0,
+    SHOWCASE_TABS.findIndex((t) => t.key === activeTab),
+  );
+  const current = SHOWCASE_TABS[activeIndex] ?? SHOWCASE_TABS[0]!;
+
+  useEffect(() => {
+    if (slideshowPaused) return;
+    const timer = window.setInterval(() => {
+      setActiveTab((prev) => {
+        const idx = SHOWCASE_TABS.findIndex((t) => t.key === prev);
+        const nextIdx = (idx + 1) % SHOWCASE_TABS.length;
+        return SHOWCASE_TABS[nextIdx]?.key ?? "q13";
+      });
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [slideshowPaused]);
+
+  function stepSlide(delta: number) {
+    const nextIdx = (activeIndex + delta + SHOWCASE_TABS.length) % SHOWCASE_TABS.length;
+    const next = SHOWCASE_TABS[nextIdx];
+    if (next) setActiveTab(next.key);
+  }
 
   function scrollToLogin() {
     document.getElementById("login-top")?.scrollIntoView({ behavior: "smooth" });
   }
 
+  function insertMarkdownSnippet(snippet: string) {
+    setMessageMode("write");
+    setContactMessage((prev) => (prev ? `${prev}\n${snippet}` : snippet));
+  }
+
+  function handleImageSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0) return;
+    const added: AttachedImage[] = files.map((file) => ({
+      id: `${file.name}-${file.size}-${Date.now()}`,
+      name: file.name,
+      previewUrl: URL.createObjectURL(file),
+    }));
+    setAttachedImages((prev) => [...prev, ...added]);
+    const tags = added.map((img) => `[Attached Image: ${img.name}]`).join("\n");
+    setContactMessage((prev) => (prev ? `${prev}\n${tags}` : tags));
+    e.target.value = "";
+  }
+
+  function removeAttachedImage(id: string) {
+    setAttachedImages((prev) => {
+      const target = prev.find((img) => img.id === id);
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((img) => img.id !== id);
+    });
+  }
+
+  function handleContactSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const attachmentSummary =
+      attachedImages.length > 0
+        ? `\n\nAttached Images (${attachedImages.length} — please attach in Gmail compose if sending local files):\n${attachedImages
+            .map((img) => `- ${img.name}`)
+            .join("\n")}`
+        : "";
+    const formattedBody = [
+      `Sender Name: ${contactName.trim()}`,
+      `Reply-To Email: ${contactEmail.trim()}`,
+      "",
+      "Message (Markdown):",
+      contactMessage.trim(),
+      attachmentSummary,
+    ].join("\n");
+
+    const gmailUrl = new URL("https://mail.google.com/mail/");
+    gmailUrl.searchParams.set("view", "cm");
+    gmailUrl.searchParams.set("fs", "1");
+    gmailUrl.searchParams.set("to", "lokeshpaneru20508@gmail.com");
+    gmailUrl.searchParams.set("su", `[StockFlow Inquiry] From ${contactName.trim()}`);
+    gmailUrl.searchParams.set("body", formattedBody);
+
+    const targetHref = gmailUrl.toString();
+    setGmailRedirectHref(targetHref);
+    window.location.assign(targetHref);
+  }
+
   return (
     <section
+      id="explore-stockflow"
       aria-label="StockFlow Platform Overview and Capabilities"
-      className="mx-auto mt-10 w-full max-w-5xl space-y-12 pb-12 pt-4"
+      className="mx-auto w-full max-w-5xl space-y-12 pb-12 pt-8"
     >
       {/* Scroll cue divider */}
       <div className="flex flex-col items-center gap-2 text-center">
@@ -244,44 +466,90 @@ export function LoginLandingShowcase() {
         </div>
       </div>
 
-      {/* Interactive Unique Feature Explorer */}
-      <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-6 shadow-xs sm:p-8">
+      {/* Interactive Unique Feature Slideshow */}
+      <div
+        className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-6 shadow-xs sm:p-8"
+        onMouseEnter={() => setSlideshowPaused(true)}
+        onMouseLeave={() => setSlideshowPaused(false)}
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
-              Interactive Feature Tour
+              Interactive Feature Slideshow
             </p>
             <h3 className="mt-0.5 text-lg font-bold text-[var(--foreground)] sm:text-xl">
               Explore What Makes StockFlow Unique
             </h3>
           </div>
 
-          {/* Dynamic Tab Switcher */}
-          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="StockFlow unique features">
-            {SHOWCASE_TABS.map((t) => {
-              const selected = t.key === activeTab;
-              return (
-                <button
-                  key={t.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  onClick={() => setActiveTab(t.key)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
-                    selected
-                      ? "bg-[var(--primary)] text-[var(--primary-foreground)] shadow-2xs"
-                      : "border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)]"
-                  }`}
-                >
-                  {t.label}
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="StockFlow unique features">
+              {SHOWCASE_TABS.map((t) => {
+                const selected = t.key === activeTab;
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => setActiveTab(t.key)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
+                      selected
+                        ? "bg-[var(--primary)] text-[var(--primary-foreground)] shadow-2xs"
+                        : "border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)]"
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-label="Previous slide"
+                onClick={() => stepSlide(-1)}
+                className="rounded-md border border-[var(--border)] bg-[var(--background)] p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)]"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label={slideshowPaused ? "Play slideshow" : "Pause slideshow"}
+                onClick={() => setSlideshowPaused((p) => !p)}
+                className="rounded-md border border-[var(--border)] bg-[var(--background)] p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)]"
+              >
+                {slideshowPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+              </button>
+              <button
+                type="button"
+                aria-label="Next slide"
+                onClick={() => stepSlide(1)}
+                className="rounded-md border border-[var(--border)] bg-[var(--background)] p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)]"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Dynamic Tab Panel */}
-        <div className="mt-6 grid gap-6 lg:grid-cols-12">
+        {/* Slideshow Progress Indicators */}
+        <div className="mt-4 grid grid-cols-4 gap-2" aria-hidden="true">
+          {SHOWCASE_TABS.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              tabIndex={-1}
+              onClick={() => setActiveTab(t.key)}
+              className={`h-1 rounded-full transition-all duration-300 ${
+                t.key === activeTab ? "bg-cyan-500" : "bg-[var(--border)] hover:bg-[var(--muted-foreground)]/40"
+              }`}
+            />
+          ))}
+        </div>
+
+        {/* Dynamic Slideshow Panel */}
+        <div key={activeTab} className="mt-6 grid gap-6 transition-all duration-300 animate-in fade-in slide-in-from-right-2 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-7">
             <span
               className={`inline-block rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${current.pillBgClass}`}
@@ -536,6 +804,225 @@ export function LoginLandingShowcase() {
           </span>
           <span>Signing in opens your role-tailored operational dashboard unchanged.</span>
         </div>
+      </div>
+
+      {/* Contact Developer / Contact Us Section */}
+      <div
+        id="contact-developer"
+        className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-6 shadow-xs sm:p-8"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="max-w-2xl space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
+              Contact Developer
+            </p>
+            <h3 className="text-xl font-bold text-[var(--foreground)]">
+              Have Questions, Feedback, or Custom Requirements?
+            </h3>
+            <p className="text-xs leading-relaxed text-[var(--muted-foreground)]">
+              Send your query with Markdown formatting or screenshots directly to{" "}
+              <span className="font-mono font-medium text-[var(--foreground)]">
+                lokeshpaneru20508@gmail.com
+              </span>{" "}
+              via Gmail.
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--background)] px-3 py-1 text-[11px] font-medium text-[var(--muted-foreground)]">
+            <Mail className="h-3.5 w-3.5 text-cyan-500" />
+            Markdown &amp; Images Supported
+          </span>
+        </div>
+
+        <form onSubmit={handleContactSubmit} className="mt-6 space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="contact-name"
+                className="text-xs font-medium text-[var(--foreground)]"
+              >
+                Your Name *
+              </label>
+              <input
+                id="contact-name"
+                type="text"
+                required
+                minLength={2}
+                value={contactName}
+                onChange={(e) => setContactName(e.target.value)}
+                placeholder="Enter your full name"
+                className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-xs text-[var(--foreground)] outline-none focus:border-cyan-500"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="contact-email"
+                className="text-xs font-medium text-[var(--foreground)]"
+              >
+                Your Email (for reply) *
+              </label>
+              <input
+                id="contact-email"
+                type="email"
+                required
+                value={contactEmail}
+                onChange={(e) => setContactEmail(e.target.value)}
+                placeholder="you@example.com"
+                className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-xs text-[var(--foreground)] outline-none focus:border-cyan-500"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label
+                htmlFor="contact-message"
+                className="text-xs font-medium text-[var(--foreground)]"
+              >
+                Message (Markdown &amp; Images Supported) *
+              </label>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => insertMarkdownSnippet("**Bold Text**")}
+                  className="rounded border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-[11px] font-semibold hover:bg-[var(--accent)]"
+                >
+                  B
+                </button>
+                <button
+                  type="button"
+                  onClick={() => insertMarkdownSnippet("*Italic Text*")}
+                  className="rounded border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-[11px] italic hover:bg-[var(--accent)]"
+                >
+                  I
+                </button>
+                <button
+                  type="button"
+                  onClick={() => insertMarkdownSnippet("`code`")}
+                  className="rounded border border-[var(--border)] bg-[var(--background)] px-2 py-1 font-mono text-[11px] hover:bg-[var(--accent)]"
+                >
+                  Code
+                </button>
+                <button
+                  type="button"
+                  onClick={() => insertMarkdownSnippet("- List item")}
+                  className="rounded border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-[11px] hover:bg-[var(--accent)]"
+                >
+                  List
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1 rounded border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-[11px] font-medium hover:bg-[var(--accent)]"
+                >
+                  <ImagePlus className="h-3 w-3 text-cyan-500" />
+                  Add Image
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={handleImageSelect}
+                  className="hidden"
+                />
+                <div className="ml-1 inline-flex rounded-md border border-[var(--border)] bg-[var(--background)] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setMessageMode("write")}
+                    className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                      messageMode === "write"
+                        ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                        : "text-[var(--muted-foreground)]"
+                    }`}
+                  >
+                    Write
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMessageMode("preview")}
+                    className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium ${
+                      messageMode === "preview"
+                        ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
+                        : "text-[var(--muted-foreground)]"
+                    }`}
+                  >
+                    <Eye className="h-3 w-3" />
+                    Preview
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {messageMode === "write" ? (
+              <textarea
+                id="contact-message"
+                required
+                minLength={5}
+                rows={5}
+                value={contactMessage}
+                onChange={(e) => setContactMessage(e.target.value)}
+                placeholder="Write your message using Markdown (e.g. **bold**, - bullet list, ![screenshot](https://...)) or attach images..."
+                className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 font-mono text-xs text-[var(--foreground)] outline-none focus:border-cyan-500"
+              />
+            ) : (
+              <MarkdownMessagePreview markdown={contactMessage} images={attachedImages} />
+            )}
+
+            {attachedImages.length > 0 && messageMode === "write" && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {attachedImages.map((img) => (
+                  <div
+                    key={img.id}
+                    className="flex items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--background)] p-1.5"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={img.previewUrl}
+                      alt={img.name}
+                      className="h-9 w-9 rounded object-cover"
+                    />
+                    <span className="max-w-[140px] truncate text-[11px] text-[var(--foreground)]">
+                      {img.name}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${img.name}`}
+                      onClick={() => removeAttachedImage(img.id)}
+                      className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-rose-500"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[11px] text-[var(--muted-foreground)]">
+              Clicking send redirects you to Gmail compose addressed to{" "}
+              <span className="font-mono">lokeshpaneru20508@gmail.com</span>.
+            </p>
+            <button
+              type="submit"
+              className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary)] px-4 py-2 text-xs font-semibold text-[var(--primary-foreground)] transition-opacity hover:opacity-90"
+            >
+              <Send className="h-3.5 w-3.5" />
+              <span>Send via Gmail</span>
+            </button>
+          </div>
+
+          {gmailRedirectHref && (
+            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
+              Redirecting to Gmail compose...{" "}
+              <a href={gmailRedirectHref} className="font-semibold underline">
+                Click here if Gmail did not open automatically
+              </a>
+              .
+            </div>
+          )}
+        </form>
       </div>
     </section>
   );
