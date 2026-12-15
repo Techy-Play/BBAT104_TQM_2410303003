@@ -23,7 +23,8 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { clearAllDeviceCache } from "@/lib/device-cache";
 import { useAppUi } from "@/components/providers";
 import {
   ConnectivityBadge,
@@ -268,6 +269,33 @@ function AppSidebarInner({
       .join("") || "SF";
 
   const homeHref = can(PERMISSIONS.DASHBOARD_VIEW) ? "/" : user.defaultRoute || "/";
+  const router = useRouter();
+
+  // Warm the Next.js App Router client cache for permitted routes during browser idle time
+  useEffect(() => {
+    const hrefs = Array.from(
+      new Set(navGroups.flatMap((g) => g.items.map((item) => item.href))),
+    ).filter((href) => href !== pathname);
+    if (hrefs.length === 0) return;
+
+    const prefetchAll = () => {
+      for (const href of hrefs) {
+        router.prefetch(href);
+      }
+    };
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === "function") {
+      const idleId = win.requestIdleCallback(prefetchAll, { timeout: 2500 });
+      return () => win.cancelIdleCallback?.(idleId);
+    }
+    const timer = globalThis.setTimeout(prefetchAll, 900);
+    return () => globalThis.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
 
   return (
     <Sidebar collapsible="icon">
@@ -430,6 +458,7 @@ export function AppShell({ user, children }: AppShellProps) {
   async function handleSignOut() {
     setSigningOut(true);
     try {
+      clearAllDeviceCache();
       await signOut({ redirect: false });
       router.push("/login");
       router.refresh();
@@ -465,6 +494,7 @@ export function AppShell({ user, children }: AppShellProps) {
         title: "Password updated",
         message: "Please sign in with your new password.",
       });
+      clearAllDeviceCache();
       await signOut({ redirect: false });
       router.push("/login?reason=session_updated");
       router.refresh();

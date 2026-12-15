@@ -4,6 +4,7 @@ import { Bell, Check, CheckCheck, Loader2 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FormattedDateTime } from "@/components/ui/formatted-date";
+import { getDeviceCache, setDeviceCache } from "@/lib/device-cache";
 
 interface NotificationItem {
   id: string;
@@ -43,6 +44,14 @@ export function NotificationBell() {
   const [nowMs, setNowMs] = useState<number | null>(null);
 
   const fetchNotifications = useCallback(async () => {
+    const cached = getDeviceCache<{ notifications: NotificationItem[]; unreadCount: number }>(
+      "notifications-bell",
+    );
+    if (cached) {
+      setNotifications(cached.notifications);
+      setUnreadCount(cached.unreadCount);
+      setLoading(false);
+    }
     try {
       const res = await fetch("/api/notifications?limit=25", { cache: "no-store" });
       if (!res.ok) return;
@@ -50,8 +59,11 @@ export function NotificationBell() {
         notifications: NotificationItem[];
         unreadCount: number;
       };
-      setNotifications(data.notifications ?? []);
-      setUnreadCount(data.unreadCount ?? 0);
+      const nextList = data.notifications ?? [];
+      const nextUnread = data.unreadCount ?? 0;
+      setNotifications(nextList);
+      setUnreadCount(nextUnread);
+      setDeviceCache("notifications-bell", { notifications: nextList, unreadCount: nextUnread }, 30_000);
       setNowMs(Date.now());
     } catch {
       // Keep previous state on transient network hiccups

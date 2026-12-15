@@ -14,6 +14,7 @@ import { LoginForm } from "@/components/login-form";
 import { Providers } from "@/components/providers";
 import { InstallPwaButton } from "@/components/pwa-controls";
 import { DEMO_ACCOUNTS, shouldRenderDemoPanel } from "@/lib/demo-accounts";
+import { clearAllDeviceCache, getDeviceCache, setDeviceCache } from "@/lib/device-cache";
 import { detectPwaPlatform, isStaticPwaAssetPath, PWA_PRECACHE_ASSETS } from "@/lib/pwa";
 import { buildContentSecurityPolicy } from "@/lib/security-headers";
 
@@ -234,5 +235,17 @@ describe("Milestone 8 — StockFlow PWA Branding, Manifest, Service Worker & Ins
     const layoutSrc = fs.readFileSync(path.join(ROOT_DIR, "src/app/layout.tsx"), "utf8");
     expect(layoutSrc).toContain('colorScheme: "light dark"');
     expect(layoutSrc).toContain("prefers-color-scheme: dark");
+  });
+
+  it("caches UI reads on device with TTL expiry and wipes cleanly on sign-out", () => {
+    clearAllDeviceCache();
+    setDeviceCache("quick:sensor", { totalCount: 2 }, 5000);
+    expect(getDeviceCache<{ totalCount: number }>("quick:sensor")).toEqual({ totalCount: 2 });
+
+    setDeviceCache("expired-key", { ok: true }, -10);
+    expect(getDeviceCache("expired-key")).toBeNull();
+
+    clearAllDeviceCache();
+    expect(getDeviceCache("quick:sensor")).toBeNull();
   });
 });

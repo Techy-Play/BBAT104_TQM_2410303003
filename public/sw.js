@@ -1,11 +1,12 @@
 const CACHE_PREFIX = "stockflow-static-";
-const CACHE_NAME = "stockflow-static-v1";
+const CACHE_NAME = "stockflow-static-v2";
 
 const PRECACHE_URLS = [
   "/offline",
   "/manifest.webmanifest",
   "/favicon.ico",
   "/brand/stockflow-mark.png",
+  "/brand/stockflow-logo.png",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/icon-maskable-512.png",

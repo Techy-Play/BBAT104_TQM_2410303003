@@ -16,6 +16,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { notifyNavigationStart } from "@/components/navigation-progress";
 import { InlineErrorState } from "@/components/ui/loading";
+import { getDeviceCache, setDeviceCache } from "@/lib/device-cache";
 
 interface QuickSearchPayload {
   results: {
@@ -98,8 +99,18 @@ export function QuickSearch({
       return;
     }
 
-    setLoading(true);
-    setError(null);
+    const cacheKey = `quick:${trimmed.toLowerCase()}`;
+    const cached = getDeviceCache<QuickSearchPayload>(cacheKey);
+    if (cached) {
+      setData(cached);
+      setClientMs(0.5);
+      setError(null);
+      setLoading(false);
+    } else {
+      setLoading(true);
+      setError(null);
+    }
+
     const t0 = performance.now();
     try {
       const res = await fetch(`/api/search/quick?q=${encodeURIComponent(trimmed)}`, {
@@ -108,17 +119,23 @@ export function QuickSearch({
       const json = await res.json();
       const elapsed = Number((performance.now() - t0).toFixed(2));
       if (!res.ok) {
-        setError(json.error ?? "Search request failed.");
-        setData(null);
+        if (!cached) {
+          setError(json.error ?? "Search request failed.");
+          setData(null);
+        }
         return;
       }
-      setData(json as QuickSearchPayload);
+      const payload = json as QuickSearchPayload;
+      setDeviceCache(cacheKey, payload, 45_000);
+      setData(payload);
       setClientMs(elapsed);
       setActiveIndex(0);
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
-      setError("Network error while searching. Check connection and retry.");
-      setData(null);
+      if (!cached) {
+        setError("Network error while searching. Check connection and retry.");
+        setData(null);
+      }
     } finally {
       setLoading(false);
     }
