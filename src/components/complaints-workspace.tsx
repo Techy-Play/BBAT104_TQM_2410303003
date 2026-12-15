@@ -6,7 +6,8 @@ import type {
   ComplaintStatus,
   Role,
 } from "@prisma/client";
-import { AlertCircle, CheckCircle2, MessageSquareWarning, Search, Send } from "lucide-react";
+import { AlertCircle, CheckCircle2, MessageSquareWarning, RefreshCw, Search, Send } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useAppUi } from "@/components/providers";
 import { LoadingButton } from "@/components/ui/loading";
@@ -72,7 +73,9 @@ export function ComplaintsWorkspace({
   initialComplaints,
 }: ComplaintsWorkspaceProps) {
   const { pushToast } = useAppUi();
+  const router = useRouter();
   const [complaints, setComplaints] = useState<ComplaintItem[]>(initialComplaints);
+  const [refreshing, setRefreshing] = useState(false);
 
   const [category, setCategory] = useState<ComplaintCategory>("PLATFORM_UI_UX");
   const [priority, setPriority] = useState<ComplaintPriority>("MEDIUM");
@@ -150,6 +153,7 @@ export function ComplaintsWorkspace({
       setSubject("");
       setDescription("");
       setRelatedEntity("");
+      router.refresh();
       pushToast({
         title: "Complaint submitted",
         message: `${data.complaint.complaintNumber} routed to ${ASSIGNEE_ROLE_LABELS[data.complaint.assignedRole as Role]}.`,
@@ -163,6 +167,26 @@ export function ComplaintsWorkspace({
       });
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function refreshComplaintsFromDb() {
+    setRefreshing(true);
+    try {
+      const res = await fetch("/api/complaints", { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error ?? "Failed to load complaints");
+      }
+      setComplaints(data.complaints ?? []);
+    } catch (error) {
+      pushToast({
+        title: "Refresh failed",
+        message: error instanceof Error ? error.message : "Unknown error",
+        type: "error",
+      });
+    } finally {
+      setRefreshing(false);
     }
   }
 
@@ -183,7 +207,13 @@ export function ComplaintsWorkspace({
         throw new Error(data.error ?? "Failed to update complaint");
       }
       setComplaints((prev) => prev.map((c) => (c.id === complaintId ? data.complaint : c)));
+      setResolutionNotes((prev) => {
+        const next = { ...prev };
+        delete next[complaintId];
+        return next;
+      });
       setActiveActionId(null);
+      router.refresh();
       pushToast({
         title: "Complaint updated",
         message: `${data.complaint.complaintNumber} marked as ${COMPLAINT_STATUS_LABELS[nextStatus]}.`,
@@ -377,9 +407,21 @@ export function ComplaintsWorkspace({
             <h2 className="text-sm font-semibold text-zinc-900 dark:text-[#F5F5F5]">
               Complaint Queue &amp; Tracking
             </h2>
-            <span className="text-[11px] text-zinc-500">
-              Showing {filteredComplaints.length} of {complaints.length}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] text-zinc-500">
+                Showing {filteredComplaints.length} of {complaints.length}
+              </span>
+              <LoadingButton
+                type="button"
+                loading={refreshing}
+                loadingText="Syncing..."
+                onClick={() => void refreshComplaintsFromDb()}
+                className="inline-flex items-center gap-1 rounded border border-zinc-300 px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-[#292929] dark:text-zinc-200 dark:hover:bg-[#1B1B1B]"
+              >
+                <RefreshCw className="h-3 w-3" />
+                Refresh
+              </LoadingButton>
+            </div>
           </div>
 
           <div className="grid gap-2 sm:grid-cols-3">
@@ -520,7 +562,11 @@ export function ComplaintsWorkspace({
                                   [item.id]: e.target.value,
                                 }))
                               }
-                              placeholder="Enter resolution or review note (min 5 chars to resolve/close)..."
+                              placeholder={
+                                item.status === "RESOLVED"
+                                  ? "Optional closing note (existing resolution note will be kept if left blank)..."
+                                  : "Enter resolution or review note (min 3 chars to resolve/close)..."
+                              }
                               className="w-full rounded border border-zinc-300 bg-white px-2.5 py-1.5 text-xs dark:border-[#292929] dark:bg-[#141414]"
                             />
                             <div className="flex flex-wrap items-center gap-1.5">
@@ -535,15 +581,17 @@ export function ComplaintsWorkspace({
                                   Mark In Review
                                 </LoadingButton>
                               )}
-                              <LoadingButton
-                                type="button"
-                                loading={updatingId === item.id}
-                                loadingText="Saving..."
-                                onClick={() => void handleStatusUpdate(item.id, "RESOLVED")}
-                                className="rounded bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-zinc-800 dark:bg-[#F5F5F5] dark:text-[#090909]"
-                              >
-                                Resolve
-                              </LoadingButton>
+                              {item.status !== "RESOLVED" && (
+                                <LoadingButton
+                                  type="button"
+                                  loading={updatingId === item.id}
+                                  loadingText="Saving..."
+                                  onClick={() => void handleStatusUpdate(item.id, "RESOLVED")}
+                                  className="rounded bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-zinc-800 dark:bg-[#F5F5F5] dark:text-[#090909]"
+                                >
+                                  Resolve
+                                </LoadingButton>
+                              )}
                               <LoadingButton
                                 type="button"
                                 loading={updatingId === item.id}

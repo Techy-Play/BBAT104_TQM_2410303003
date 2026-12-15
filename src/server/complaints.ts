@@ -15,6 +15,7 @@ import {
   resolveComplaintAssignee,
 } from "@/lib/complaint-routing";
 import { prisma } from "@/lib/prisma";
+import { ValidationError } from "@/lib/validations";
 import { emitNotificationsToUsers, notifyRoles } from "@/server/notifications";
 
 export type ComplaintActor = Awaited<ReturnType<typeof requireAuth>>;
@@ -107,42 +108,46 @@ export async function createComplaint(
     }
   }
 
-  const complaint = await prisma.complaint.create({
-    data: {
-      complaintNumber: makeComplaintNumber(),
-      storeId: effectiveStoreId,
-      createdById: actor.id,
-      createdByRole: actor.role,
-      category: input.category,
-      priority: input.priority,
-      status: "OPEN",
-      subject: input.subject.trim(),
-      description: input.description.trim(),
-      relatedEntity: input.relatedEntity?.trim() || null,
-      assignedRole,
-    },
-    include: {
-      store: { select: { id: true, code: true, name: true } },
-      createdBy: { select: { id: true, name: true, username: true, role: true } },
-      resolvedBy: { select: { id: true, name: true, username: true, role: true } },
-    },
-  });
-
-  await prisma.auditLog.create({
-    data: {
-      actorId: actor.id,
-      storeId: effectiveStoreId,
-      action: "COMPLAINT_CREATED",
-      entityType: "COMPLAINT",
-      entityId: complaint.id,
-      afterJson: {
-        complaintNumber: complaint.complaintNumber,
-        category: complaint.category,
-        priority: complaint.priority,
-        assignedRole: complaint.assignedRole,
+  const complaint = await prisma.$transaction(async (tx) => {
+    const created = await tx.complaint.create({
+      data: {
+        complaintNumber: makeComplaintNumber(),
+        storeId: effectiveStoreId,
+        createdById: actor.id,
+        createdByRole: actor.role,
+        category: input.category,
+        priority: input.priority,
+        status: "OPEN",
+        subject: input.subject.trim(),
+        description: input.description.trim(),
+        relatedEntity: input.relatedEntity?.trim() || null,
+        assignedRole,
       },
-      reason: `Filed ${COMPLAINT_CATEGORY_LABELS[complaint.category]} complaint routed to ${ASSIGNEE_ROLE_LABELS[assignedRole]}`,
-    },
+      include: {
+        store: { select: { id: true, code: true, name: true } },
+        createdBy: { select: { id: true, name: true, username: true, role: true } },
+        resolvedBy: { select: { id: true, name: true, username: true, role: true } },
+      },
+    });
+
+    await tx.auditLog.create({
+      data: {
+        actorId: actor.id,
+        storeId: effectiveStoreId,
+        action: "COMPLAINT_CREATED",
+        entityType: "COMPLAINT",
+        entityId: created.id,
+        afterJson: {
+          complaintNumber: created.complaintNumber,
+          category: created.category,
+          priority: created.priority,
+          assignedRole: created.assignedRole,
+        },
+        reason: `Filed ${COMPLAINT_CATEGORY_LABELS[created.category]} complaint routed to ${ASSIGNEE_ROLE_LABELS[assignedRole]}`,
+      },
+    });
+
+    return created;
   });
 
   await notifyRoles([assignedRole], {
@@ -178,7 +183,7 @@ export async function updateComplaintStatus(
     where: { id: complaintId },
   });
   if (!existing) {
-    throw new Error("Complaint not found");
+    throw new ValidationError("Complaint not found.");
   }
 
   if (
@@ -194,36 +199,44 @@ export async function updateComplaintStatus(
   }
 
   const isTerminal = input.status === "RESOLVED" || input.status === "CLOSED";
-  if (isTerminal && (!input.resolutionNote || input.resolutionNote.trim().length < 5)) {
-    throw new Error("Please provide a resolution note (at least 5 characters) when resolving or closing a complaint.");
+  const providedNote = input.resolutionNote?.trim() ?? "";
+  const effectiveNote = providedNote || existing.resolutionNote?.trim() || "";
+  if (isTerminal && effectiveNote.length < 3) {
+    throw new ValidationError(
+      "Please enter a resolution note (at least 3 characters) when resolving or closing a complaint.",
+    );
   }
 
-  const updated = await prisma.complaint.update({
-    where: { id: complaintId },
-    data: {
-      status: input.status,
-      resolutionNote: input.resolutionNote?.trim() || existing.resolutionNote,
-      resolvedById: isTerminal ? actor.id : existing.resolvedById,
-      resolvedAt: isTerminal ? new Date() : existing.resolvedAt,
-    },
-    include: {
-      store: { select: { id: true, code: true, name: true } },
-      createdBy: { select: { id: true, name: true, username: true, role: true } },
-      resolvedBy: { select: { id: true, name: true, username: true, role: true } },
-    },
-  });
+  const updated = await prisma.$transaction(async (tx) => {
+    const saved = await tx.complaint.update({
+      where: { id: complaintId },
+      data: {
+        status: input.status,
+        resolutionNote: effectiveNote || existing.resolutionNote,
+        resolvedById: isTerminal ? actor.id : existing.resolvedById,
+        resolvedAt: isTerminal ? new Date() : existing.resolvedAt,
+      },
+      include: {
+        store: { select: { id: true, code: true, name: true } },
+        createdBy: { select: { id: true, name: true, username: true, role: true } },
+        resolvedBy: { select: { id: true, name: true, username: true, role: true } },
+      },
+    });
 
-  await prisma.auditLog.create({
-    data: {
-      actorId: actor.id,
-      storeId: existing.storeId,
-      action: "COMPLAINT_STATUS_UPDATED",
-      entityType: "COMPLAINT",
-      entityId: updated.id,
-      beforeJson: { status: existing.status },
-      afterJson: { status: updated.status, resolutionNote: updated.resolutionNote },
-      reason: updated.resolutionNote ?? `Complaint moved to ${updated.status}`,
-    },
+    await tx.auditLog.create({
+      data: {
+        actorId: actor.id,
+        storeId: existing.storeId,
+        action: "COMPLAINT_STATUS_UPDATED",
+        entityType: "COMPLAINT",
+        entityId: saved.id,
+        beforeJson: { status: existing.status, resolutionNote: existing.resolutionNote },
+        afterJson: { status: saved.status, resolutionNote: saved.resolutionNote },
+        reason: saved.resolutionNote ?? `Complaint moved to ${saved.status}`,
+      },
+    });
+
+    return saved;
   });
 
   await emitNotificationsToUsers(
