@@ -1,7 +1,8 @@
 "use client";
 
-import { Activity, AlertTriangle, BarChart3, Clock, TrendingUp } from "lucide-react";
+import { Activity, AlertTriangle, BarChart3, Clock, Search, TrendingUp, X } from "lucide-react";
 import Link from "next/link";
+import { useMemo, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -24,6 +25,30 @@ export function DashboardAnalytics({
   analytics: DashboardAnalyticsPayload;
   currencySymbol: string;
 }) {
+  const [txQuery, setTxQuery] = useState("");
+  const [txTypeFilter, setTxTypeFilter] = useState("ALL");
+
+  const availableTxTypes = useMemo(
+    () => Array.from(new Set(analytics.recentMovements.map((m) => m.type))).sort(),
+    [analytics.recentMovements],
+  );
+
+  const filteredMovements = useMemo(() => {
+    const q = txQuery.trim().toLowerCase();
+    return analytics.recentMovements.filter((m) => {
+      if (txTypeFilter !== "ALL" && m.type !== txTypeFilter) return false;
+      if (!q) return true;
+      return (
+        m.productSku.toLowerCase().includes(q) ||
+        m.productName.toLowerCase().includes(q) ||
+        m.warehouseCode.toLowerCase().includes(q) ||
+        m.type.toLowerCase().includes(q) ||
+        (m.referenceCode ?? "").toLowerCase().includes(q) ||
+        m.performedByName.toLowerCase().includes(q)
+      );
+    });
+  }, [analytics.recentMovements, txQuery, txTypeFilter]);
+
   const movementChartCard = (
     <div className="h-full rounded-lg border border-[var(--border)] bg-[var(--card)] p-5">
       <div className="flex items-center justify-between gap-2">
@@ -281,7 +306,7 @@ export function DashboardAnalytics({
 
       {/* Recent Inventory Transactions Table */}
       <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-5">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-[var(--foreground)]">
               Recent Inventory Transactions
@@ -290,12 +315,52 @@ export function DashboardAnalytics({
               Latest immutable stock ledger entries across all warehouses.
             </p>
           </div>
-          <Link
-            href="/inventory"
-            className="text-xs font-medium text-[var(--foreground)] underline decoration-[var(--muted-foreground)]/50 underline-offset-2 hover:decoration-[var(--foreground)]"
-          >
-            View Full Ledger →
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {analytics.recentMovements.length > 0 && (
+              <>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted-foreground)]" />
+                  <input
+                    type="search"
+                    value={txQuery}
+                    onChange={(e) => setTxQuery(e.target.value)}
+                    placeholder="Search SKU, product, ref, actor..."
+                    aria-label="Search recent inventory transactions"
+                    className="h-8 w-56 rounded-md border border-[var(--border)] bg-[var(--background)] pl-8 pr-7 text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)] sm:w-64"
+                  />
+                  {txQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setTxQuery("")}
+                      aria-label="Clear transaction search"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+                <select
+                  value={txTypeFilter}
+                  onChange={(e) => setTxTypeFilter(e.target.value)}
+                  aria-label="Filter recent transactions by movement type"
+                  className="h-8 rounded-md border border-[var(--border)] bg-[var(--background)] px-2.5 text-xs text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
+                >
+                  <option value="ALL">All Types ({analytics.recentMovements.length})</option>
+                  {availableTxTypes.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+            <Link
+              href="/inventory"
+              className="text-xs font-medium text-[var(--foreground)] underline decoration-[var(--muted-foreground)]/50 underline-offset-2 hover:decoration-[var(--foreground)]"
+            >
+              View Full Ledger →
+            </Link>
+          </div>
         </div>
 
         {analytics.recentMovements.length === 0 ? (
@@ -305,8 +370,28 @@ export function DashboardAnalytics({
               description="Ledger movements appear immediately after stock initialization, GRNs, issues, returns, or transfers."
             />
           </div>
+        ) : filteredMovements.length === 0 ? (
+          <div className="mt-4 rounded-md border border-dashed border-[var(--border)] px-4 py-6 text-center text-xs text-[var(--muted-foreground)]">
+            <p>No recent transactions match &ldquo;{txQuery || txTypeFilter}&rdquo;.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setTxQuery("");
+                setTxTypeFilter("ALL");
+              }}
+              className="mt-2 rounded-md border border-[var(--border)] px-3 py-1 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--accent)]"
+            >
+              Clear Filters
+            </button>
+          </div>
         ) : (
           <div className="mt-3 overflow-x-auto">
+            {(txQuery.trim() !== "" || txTypeFilter !== "ALL") && (
+              <p className="mb-2 text-[11px] text-[var(--muted-foreground)]">
+                Showing {filteredMovements.length} of {analytics.recentMovements.length} recent
+                transactions
+              </p>
+            )}
             <table className="w-full border-collapse text-left text-xs">
               <thead className="border-b border-[var(--border)] bg-[var(--secondary)] text-[var(--muted-foreground)]">
                 <tr>
@@ -320,7 +405,7 @@ export function DashboardAnalytics({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
-                {analytics.recentMovements.map((m) => (
+                {filteredMovements.map((m) => (
                   <tr key={m.id} className="hover:bg-[var(--accent)]/60">
                     <td className="px-3 py-2">
                       <span className="font-mono font-semibold text-[var(--foreground)]">
